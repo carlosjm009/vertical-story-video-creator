@@ -1,7 +1,6 @@
 # --- Fase 1: Historias locales (.txt) + TTS ---
-# Ya no se usa Reddit como fuente: modules/story_loader.py simplemente lee
-# archivos .txt de data/stories/, así que no hace falta praw, curl-cffi,
-# feedparser ni beautifulsoup4.
+# Las historias son archivos .txt de data/stories/ (modules/story_loader.py),
+# así que no hace falta ninguna librería de Reddit.
 edge-tts>=6.1.0
 python-dotenv>=1.0.0
 yt-dlp>=2024.12.0
@@ -15,4 +14,7 @@ google-api-python-client>=2.100.0
 google-auth-oauthlib>=1.0.0
 google-auth-httplib2>=0.1.0
 
-#la ruta de image magick es C:\Program Files\ImageMagick-7.1.2-Q16-HDRI
+# Fuera de pip, solo hace falta FFmpeg instalado y en el PATH. ImageMagick ya no
+# es necesario (los subtítulos se dibujan con Pillow). Tkinter viene con Python.
+# Para descargar de YouTube, yt-dlp necesita ademas Deno (deno.com) instalado.
+# Si falla la descarga o la voz: pip install -U yt-dlp edge-tts
