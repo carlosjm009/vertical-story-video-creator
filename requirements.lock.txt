@@ -1,0 +1,22 @@
+# Versiones exactas de las dependencias directas instaladas en este equipo (2026-11-11),
+# tomadas del entorno virtual .venv. Sirven para reproducir un entorno que se sabe que
+# funciona:  pip install -r requirements.lock.txt
+#
+# No incluye faster-whisper (aún no estaba instalado). Cuando lo instales y compruebes
+# que todo va bien, regenera este archivo completo con:  pip freeze > requirements.lock.txt
+edge-tts==7.3.1
+python-dotenv==1.2.2
+yt-dlp==2026.10.26
+moviepy==2.2.1
+pillow==11.3.0
+numpy==2.4.6
+imageio==2.37.4
+imageio-ffmpeg==0.6.0
+openai-whisper==20250625
+torch==2.13.0
+ffmpeg-python==0.2.0
+google-api-python-client==2.198.0
+google-auth-oauthlib==1.4.0
+google-auth-httplib2==0.4.1
+faster-whisper==1.2.1
+openai-whisper==20250625

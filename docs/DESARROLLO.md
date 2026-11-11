@@ -1,0 +1,152 @@
+# Documentación para desarrolladores
+
+Cómo está hecho el proyecto. Para usarlo, mira [GUIA_DE_USO.md](../GUIA_DE_USO.md); para lo que
+queda por hacer, [ROADMAP.md](../ROADMAP.md).
+
+## Flujo del pipeline
+
+`main.py` ejecuta las fases en orden y devuelve el código de salida `0` si todo fue bien y `1` si
+falló alguna (así el programador y la interfaz lo saben de verdad):
+
+```
+historia (.txt) → gameplay disponible → voz (edge-tts) → tramo de fondo
+   → transcripción (palabra a palabra) → montaje + subtítulos → troceado → publicación
+   → historia a usadas/
+```
+
+La memoria del gameplay (`video_progress.json`) solo se confirma cuando el vídeo se ha generado con
+éxito, y la historia solo se mueve a `usadas/` después de eso. Por eso un fallo a mitad no "quema"
+ni historias ni tramos.
+
+## Estructura del repositorio
+
+```
+reddit_video_bot/
+├── main.py                       # Orquestador del pipeline
+├── config.py                     # Rutas, constantes, lectura del .env y validaciones
+├── gui.py                        # Interfaz gráfica (Tkinter)
+├── run.py                        # Entrada corta para ejecutar main.py
+├── run_scheduler.py              # Programador (bucle, --once, --now)
+├── instalar_tarea_programada.ps1 # Registra el programador como tarea de Windows
+├── lanzar_gui.bat                # Lanza la interfaz con el entorno virtual
+├── test_subtitles.py             # Prueba visual del recorte de subtítulos
+├── requirements.txt              # Dependencias (con rangos)
+├── requirements.lock.txt         # Versiones exactas que funcionaron
+├── .env.example                  # Plantilla de configuración
+├── README.md · GUIA_DE_USO.md · ROADMAP.md
+├── docs/DESARROLLO.md            # Este documento
+├── modules/
+│   ├── story_loader.py           # Lee historias .txt y las archiva al terminar
+│   ├── text_utils.py             # Título/cuerpo y limpieza de emojis (lógica pura)
+│   ├── tts.py                    # Texto a voz (edge-tts, con reintentos)
+│   ├── downloader.py             # Descarga de gameplays con yt-dlp
+│   ├── transcriber.py            # Transcripción palabra a palabra (faster-whisper / openai-whisper)
+│   ├── splitting.py              # Decide el troceado y los cortes (lógica pura)
+│   ├── video_editor.py           # Fondo con memoria, montaje, subtítulos y troceado con ffmpeg
+│   ├── publisher.py              # Publicación local o en YouTube
+│   └── notifier.py               # Avisos: notificación de Windows y webhook
+├── tests/                        # Tests unitarios (unittest)
+├── assets/                       # Audio, gameplays y vídeos finales (no se versiona)
+├── data/                         # Estado y datos de ejecución (no se versiona)
+└── logs/                         # Un log por día (no se versiona)
+```
+
+## Módulos
+
+| Módulo | Responsabilidad | Dependencias pesadas |
+|---|---|---|
+| `config.py` | Rutas absolutas, variables del `.env`, validaciones, `save_env_config` | `python-dotenv` |
+| `story_loader.py` | Elegir la siguiente historia, archivarla y registrar su uso | no |
+| `text_utils.py` | `split_title_and_body`, `clean_text_for_tts`, `title_from_filename` | no |
+| `tts.py` | Audio con `edge-tts` (3 intentos) y limpieza del texto | `edge-tts` |
+| `downloader.py` | Gameplays desde canales con `yt-dlp` | `yt-dlp` |
+| `transcriber.py` | `transcribe_words`: lista de `{word, start, end}` con el primer backend disponible | `faster-whisper` u `openai-whisper` |
+| `splitting.py` | `sentence_end_times`, `compute_split_ranges`, `part_label` | no |
+| `video_editor.py` | Selección del tramo, render de MoviePy y troceado con ffmpeg | `moviepy`, `Pillow` |
+| `publisher.py` | `publish_video` (local o YouTube), historial de intentos | Google API (solo si se usa) |
+| `notifier.py` | `notify`: log, notificación de Windows y webhook; nunca lanza excepciones | no |
+
+**Convención:** la lógica que se puede probar sin ffmpeg, Whisper ni red vive en módulos "puros"
+(`text_utils.py`, `splitting.py`) y tiene tests.
+
+## Estado en archivos
+
+Todo el estado es JSON o texto en `data/`. Es simple y suficiente para un único proceso; si algún día
+hay varios a la vez convendría pasar a SQLite. El listado de archivos está en la
+[guía de uso](../GUIA_DE_USO.md#9-carpetas-y-archivos-de-estado). Las escrituras de `run_status.json`
+y `scheduler_state.json` son atómicas (archivo temporal + `os.replace`).
+
+## Decisiones de diseño
+
+- **La carpeta es la fuente de verdad de las historias.** `data/stories/` = pendientes y `usadas/` =
+  procesadas; los JSON son solo registros.
+- **El progreso del gameplay se confirma solo si el vídeo se genera.**
+- **Pipeline secuencial en `main.py`.** Fácil de depurar. Una cola de tareas (Celery/RQ) sería
+  excesiva para este uso.
+- **El troceado usa ffmpeg directamente**, no MoviePy: escribir varios subclips del mismo clip padre
+  en un bucle pierde el proceso interno de ffmpeg ('NoneType' object has no attribute 'stdout').
+- **Subtítulos con altura de caja fija** (`SUBTITLE_BOX_HEIGHT`): con la altura automática de
+  MoviePy 2.x y Pillow ≥ 10, las letras con descendente (p, y, q, g, j) se recortan.
+- **El pipeline corre en un subproceso** (GUI y programador). Así se puede cancelar matando todo el
+  árbol de procesos, incluido ffmpeg.
+- **Dos transcriptores** con el mismo formato de salida: el ligero (`faster-whisper`) y el clásico
+  (`openai-whisper`) como respaldo.
+- **Configuración en `.env`.** La interfaz solo edita una parte; el resto, a mano.
+
+## Algoritmo de troceado (`splitting.compute_split_ranges`)
+
+1. Si la duración ≤ `single_max`, un solo tramo.
+2. `n = max(2, ceil(duración / part_max))` partes. Si `part_min` no cabe (`part_min * n > duración`),
+   se rebaja a `duración / n`.
+3. Para cada corte, se calcula el rango válido `[lower, upper]` que deja a esta parte y a las
+   restantes dentro de `[part_min, part_max]`, y el punto equilibrado `target`.
+4. Se elige el final de frase (+ `pad` de 0,15 s) dentro del rango más cercano a `target`; si no hay,
+   el propio `target` recortado al rango.
+
+Los finales de frase salen de `sentence_end_times`: palabras de la transcripción que acaban en `.`,
+`!`, `?` o `…`, ignorando comillas y paréntesis de cierre.
+
+## Programador (`run_scheduler.py`)
+
+- **Estado:** `data/scheduler_state.json` con `last_run_at`, `last_status`, `consecutive_failures` y
+  `no_stories_notified` (para avisar una sola vez). Se decide si toca con `_is_due`.
+- **Bloqueo:** `data/scheduler.lock` con el PID. Se considera vivo si se modificó hace menos de 300 s
+  y el ciclo en curso lo renueva mientras espera. Limitación conocida: es un criterio por tiempo, no
+  un bloqueo del sistema operativo, y no protege frente a la GUI ni a `run.py`.
+- **Timeout:** si el pipeline supera `SCHEDULER_TIMEOUT_HOURS`, se mata con `taskkill /T /F` y se deja
+  `run_status.json` en `failed` / `timeout`.
+- **Relanzado:** si no se ejecuta con el Python de `.venv`, se relanza con él para que `config.py`
+  encuentre `python-dotenv`.
+
+## Tests
+
+```powershell
+.\.venv\Scripts\python.exe -m compileall -q .
+.\.venv\Scripts\python.exe -m unittest discover -s tests -t .
+```
+
+Cubren `text_utils` y `splitting`. **No** cubren el montaje de vídeo, la voz, las descargas, la
+publicación ni el programador (necesitan ffmpeg, red o procesos). Los siguientes tests con más
+retorno son los de `story_loader` y `_is_due` / `check_and_run` del programador (ver el
+[ROADMAP](../ROADMAP.md)).
+
+## Limitaciones conocidas
+
+- Solo Windows (`os.startfile`, `taskkill`, notificaciones de PowerShell, rutas de fuentes).
+- El render con MoviePy es lento (10-14 min para ~1 minuto de vídeo en CPU).
+- La interfaz no usa el bloqueo del programador.
+- `edge-tts` usa un servicio no oficial y puede fallar o cambiar.
+- La subida a YouTube fija la privacidad en `unlisted`.
+
+## Contribuir
+
+- Los comentarios y mensajes de usuario están en español.
+- Mantén la lógica pura fuera de los módulos que importan MoviePy, Whisper o `config.py`, y añade tests.
+- Ejecuta `compileall` y los tests antes de abrir una propuesta de cambios.
+- No subas `.env`, `data/` ni credenciales. El `.gitignore` está pensado para evitarlo, pero revisa
+  `git status` antes de cada commit.
+
+## Distribución como ejecutable
+
+Está planificada pero no existe aún: los obstáculos y las fases están en la
+[sección 5 del ROADMAP](../ROADMAP.md#5-plan-para-convertirlo-en-exe).

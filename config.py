@@ -88,6 +88,26 @@ TTS_VOICE = _env_str("TTS_VOICE", "es-ES-AlvaroNeural")  # Alternativas: es-ES-E
 TTS_RATE = _env_str("TTS_RATE", "+0%")                    # Velocidad, ej. "+10%" o "-10%"
 TTS_PITCH = _env_str("TTS_PITCH", "+0Hz")                 # Tono, ej. "+5Hz" o "-5Hz"
 
+# --- Troceado en partes (Shorts/TikTok) ---
+def _env_int(name: str, default: int) -> int:
+    try:
+        return int(_env_str(name, str(default)))
+    except ValueError:
+        return default
+
+
+def _env_bool(name: str, default: bool) -> bool:
+    value = _env_str(name, "true" if default else "false").lower()
+    return value in {"1", "true", "yes", "y", "si", "sí", "on"}
+
+
+# Un vídeo de hasta SINGLE_VIDEO_MAX_SECONDS se sube entero. Si dura más, se divide en el menor
+# número de partes posible y cada una dura entre PART_MIN_SECONDS y PART_MAX_SECONDS.
+SINGLE_VIDEO_MAX_SECONDS = _env_int("SINGLE_VIDEO_MAX_SECONDS", 90)
+PART_MIN_SECONDS = _env_int("PART_MIN_SECONDS", 45)
+PART_MAX_SECONDS = _env_int("PART_MAX_SECONDS", 90)
+SHOW_PART_LABEL = _env_bool("SHOW_PART_LABEL", True)  # Escribe "Parte 1/3" en la parte superior de cada parte
+
 # --- Backend y publicación ---
 PUBLISH_PLATFORM = _env_str("PUBLISH_PLATFORM", "local").lower()
 VIDEO_TITLE_TEMPLATE = _env_str("VIDEO_TITLE_TEMPLATE", "Historia: {title}")
@@ -109,6 +129,21 @@ def validate_backend_settings() -> list[str]:
         errors.append(
             f"VIDEO_TITLE_TEMPLATE no es válida ({exc!r}). "
             "Usa únicamente {title} como marcador de posición."
+        )
+
+    for name, value in (
+        ("SINGLE_VIDEO_MAX_SECONDS", SINGLE_VIDEO_MAX_SECONDS),
+        ("PART_MIN_SECONDS", PART_MIN_SECONDS),
+        ("PART_MAX_SECONDS", PART_MAX_SECONDS),
+    ):
+        raw = os.getenv(name)
+        if raw and not raw.strip().isdigit():
+            errors.append(f"{name} debe ser un número entero de segundos, no '{raw}'.")
+        elif not 20 <= value <= 180:
+            errors.append(f"{name} debe estar entre 20 y 180 segundos, no {value}.")
+    if PART_MIN_SECONDS > PART_MAX_SECONDS:
+        errors.append(
+            f"PART_MIN_SECONDS ({PART_MIN_SECONDS}) no puede ser mayor que PART_MAX_SECONDS ({PART_MAX_SECONDS})."
         )
 
     if not re.fullmatch(r"[+-]\d+%", TTS_RATE):

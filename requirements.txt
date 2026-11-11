@@ -1,14 +1,23 @@
-# --- Fase 1: Historias locales (.txt) + TTS ---
+# --- Historias locales (.txt) + TTS ---
 # Las historias son archivos .txt de data/stories/ (modules/story_loader.py),
 # así que no hace falta ninguna librería de Reddit.
-edge-tts>=6.1.0
+# edge-tts y yt-dlp dependen de servicios que cambian: si fallan la voz (error 403)
+# o la descarga, actualizarlos suele ser la solución: pip install -U edge-tts yt-dlp
+edge-tts>=7.3.1
 python-dotenv>=1.0.0
 yt-dlp>=2024.12.0
 
-# --- Fase 2: Procesamiento y montaje de vídeo ---
-moviepy>=2.0.0  # El código usa la API 2.x (subclipped, with_start, cropped, resized...)
-openai-whisper
-torch
+# --- Procesamiento y montaje de vídeo ---
+moviepy>=2.0.0,<3  # El código usa la API 2.x (subclipped, with_start, cropped, resized...)
+Pillow>=10.0.0
+
+# Transcripción con marcas de tiempo por palabra (modules/transcriber.py).
+# faster-whisper es más rápido y no necesita PyTorch. Si no está instalado, el bot
+# usa openai-whisper (descomenta las dos líneas siguientes para esa alternativa).
+faster-whisper>=1.0.0
+# openai-whisper
+# torch
+
 ffmpeg-python
 google-api-python-client>=2.100.0
 google-auth-oauthlib>=1.0.0
@@ -17,4 +26,6 @@ google-auth-httplib2>=0.1.0
 # Fuera de pip, solo hace falta FFmpeg instalado y en el PATH. ImageMagick ya no
 # es necesario (los subtítulos se dibujan con Pillow). Tkinter viene con Python.
 # Para descargar de YouTube, yt-dlp necesita ademas Deno (deno.com) instalado.
-# Si falla la descarga o la voz: pip install -U yt-dlp edge-tts
+#
+# Versiones exactas que funcionaron en este equipo: requirements.lock.txt
+# (para regenerarlas con todo lo instalado: pip freeze > requirements.lock.txt)

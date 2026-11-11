@@ -22,6 +22,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from config import AUDIO_DIR, TTS_PITCH, TTS_RATE, TTS_VOICE
+from modules.text_utils import clean_text_for_tts
 
 logger = logging.getLogger("reddit_bot")
 
@@ -35,13 +36,23 @@ async def _generate_audio(text: str, output_path: str, voice: str, rate: str, pi
     await communicate.save(output_path)
 
 
-def _build_script(title: str, body: str) -> str:
-    """Une título y cuerpo con una pausa, sin duplicar la puntuación final del título."""
-    title = title.strip()
-    if title and title[-1] not in ".!?…:;":
+def _build_script(title: str, body: str, narrate_title: bool = True) -> str:
+    """
+    Prepara el texto que lee la voz.
+
+    Quita emojis y símbolos decorativos (la voz los lee mal o los salta con pausas raras).
+    Con `narrate_title=True` une título y cuerpo con una pausa, sin duplicar la puntuación
+    final del título; con False (título generado a partir del nombre del archivo) solo
+    se narra el cuerpo.
+    """
+    title = clean_text_for_tts(title)
+    body = clean_text_for_tts(body)
+    if not narrate_title or not title:
+        return body
+    if title[-1] not in ".!?…:;":
         title += "."
     # Los "..." generan una pausa natural entre el título y el cuerpo.
-    return f"{title} ... {body.strip()}"
+    return f"{title} ... {body}"
 
 
 def text_to_speech(
@@ -51,19 +62,24 @@ def text_to_speech(
     voice: str = TTS_VOICE,
     rate: str = TTS_RATE,
     pitch: str = TTS_PITCH,
+    narrate_title: bool = True,
 ) -> str:
     """
-    Genera un MP3 narrando "título + pausa + cuerpo".
+    Genera un MP3 narrando "título + pausa + cuerpo" (o solo el cuerpo si
+    `narrate_title` es False).
 
     Args:
         title: título de la historia.
         body: cuerpo de la historia.
         output_filename: nombre del archivo, ej. "abc123.mp3".
+        narrate_title: si es False, no se lee el título (p. ej. si se generó a partir del nombre del archivo).
 
     Returns:
         Ruta absoluta del archivo de audio generado (dentro de AUDIO_DIR).
     """
-    script_text = _build_script(title, body)
+    script_text = _build_script(title, body, narrate_title=narrate_title)
+    if not script_text:
+        raise ValueError("No hay texto que narrar (la historia está vacía o solo tiene emojis).")
     output_path = str(AUDIO_DIR / output_filename)
 
     last_error = None

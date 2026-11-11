@@ -11,7 +11,6 @@ import shutil
 import subprocess
 import uuid  # Identificadores únicos para archivos temporales
 
-import whisper
 from moviepy import AudioFileClip, CompositeVideoClip, TextClip, VideoFileClip, vfx
 from moviepy.config import FFMPEG_BINARY
 from PIL import ImageFont
@@ -20,10 +19,16 @@ from config import (
     AUDIO_DIR,
     GAMEPLAY_DIR,
     OUTPUT_DIR,
+    PART_MAX_SECONDS,
+    PART_MIN_SECONDS,
     PROGRESS_FILE,
+    SHOW_PART_LABEL,
+    SINGLE_VIDEO_MAX_SECONDS,
     USED_GAMEPLAY_DIR,
     list_gameplay_files,
 )
+from modules.splitting import compute_split_ranges, part_label, sentence_end_times
+from modules.transcriber import transcribe_words
 
 logger = logging.getLogger("reddit_bot")
 
@@ -100,26 +105,85 @@ SUBTITLE_BOX_HEIGHT = _resolve_subtitle_box_height(
 #  Fraccionamiento del vídeo final
 # ============================================================
 
-def split_video_into_parts(input_path: str, max_duration: int = 55) -> list:
+# Posición y estilo de la etiqueta "Parte X/Y" (parte superior, fuera de los subtítulos del centro)
+PART_LABEL_FONT_SIZE = 64
+PART_LABEL_Y = 230
+
+
+def _part_label_filter(label: str):
     """
-    Divide un vídeo largo en partes de máximo `max_duration` segundos
-    para subirlos como Shorts/TikToks por partes.
+    Filtro `drawtext` de ffmpeg que escribe `label` arriba del vídeo, o None si no hay
+    ninguna fuente TTF disponible (sin ella, drawtext puede fallar en Windows).
+    """
+    if not SUBTITLE_FONT:
+        return None
+    # En los filtros de ffmpeg la ruta usa "/" y los ":" (unidad de disco) van escapados
+    font = SUBTITLE_FONT.replace("\\", "/").replace(":", "\\:")
+    return (
+        f"drawtext=fontfile='{font}':text='{label}':fontsize={PART_LABEL_FONT_SIZE}:"
+        f"fontcolor=white:borderw=4:bordercolor=black:x=(w-text_w)/2:y={PART_LABEL_Y}"
+    )
+
+
+def _build_part_command(input_path: str, start: float, duration: float, part_path: str, video_filter=None) -> list:
+    # -ss ANTES de -i = búsqueda rápida; -t = duración exacta del segmento.
+    cmd = [
+        FFMPEG_BINARY, "-y",
+        "-ss", f"{start:.3f}",
+        "-i", input_path,
+        "-t", f"{duration:.3f}",
+    ]
+    if video_filter:
+        cmd += ["-vf", video_filter]
+    cmd += [
+        "-c:v", "libx264", "-preset", "medium", "-crf", "18",
+        "-c:a", "aac", "-b:a", "192k",
+        "-pix_fmt", "yuv420p",
+        "-movflags", "+faststart",
+        part_path,
+    ]
+    return cmd
+
+
+def _run_ffmpeg(cmd: list) -> subprocess.CompletedProcess:
+    return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+
+
+def split_video_into_parts(
+    input_path: str,
+    sentence_ends=(),
+    show_label: bool = SHOW_PART_LABEL,
+    single_max: float = SINGLE_VIDEO_MAX_SECONDS,
+    part_min: float = PART_MIN_SECONDS,
+    part_max: float = PART_MAX_SECONDS,
+) -> list:
+    """
+    Decide si el vídeo se sube entero o se divide en partes (ver compute_split_ranges):
+    hasta `single_max` segundos se devuelve tal cual; si dura más, se divide en partes
+    de entre `part_min` y `part_max` segundos.
+
+    Los cortes se hacen al final de una frase (`sentence_ends`, en segundos) siempre
+    que sea posible. Cada parte lleva escrito "Parte X/Y" arriba si `show_label` es True.
 
     Se usa ffmpeg directamente (en lugar de MoviePy) para evitar el bug de
     MoviePy que pierde el proceso interno de ffmpeg al escribir varios
     subclips del mismo clip padre en bucle ('NoneType' object has no
     attribute 'stdout').
     """
-    parts_paths = []
     with VideoFileClip(input_path) as video:
         total_duration = video.duration
 
-    # Si el vídeo dura poco más del límite, no hace falta trocearlo
-    if total_duration <= max_duration + 5:
-        return [input_path]
+    ranges = compute_split_ranges(
+        total_duration,
+        sentence_ends,
+        single_max=single_max,
+        part_min=part_min,
+        part_max=part_max,
+    )
 
-    start = 0
-    part_num = 1
+    # Si el vídeo no supera el límite para subirlo entero, no hace falta trocearlo
+    if len(ranges) == 1:
+        return [input_path]
 
     base_dir = os.path.dirname(input_path)
     base_name = os.path.splitext(os.path.basename(input_path))[0]
@@ -127,34 +191,30 @@ def split_video_into_parts(input_path: str, max_duration: int = 55) -> list:
         if base_name.endswith(suffix):
             base_name = base_name[: -len(suffix)]
 
-    logger.info(f"✂️ La historia dura {total_duration:.1f}s. Fraccionando en partes para Shorts/TikTok...")
+    total_parts = len(ranges)
+    logger.info(
+        f"✂️ La historia dura {total_duration:.1f}s. Fraccionando en {total_parts} partes "
+        f"(cortes al final de frase cuando es posible)..."
+    )
 
-    while start < total_duration:
-        end = min(start + max_duration, total_duration)
-
-        # Evitar trozos finales absurdamente cortos (menos de 5 segundos)
-        if total_duration - end < 5 and part_num > 1:
-            end = total_duration
-
+    parts_paths = []
+    for part_num, (start, end) in enumerate(ranges, start=1):
         part_duration = end - start
         part_path = os.path.join(base_dir, f"{base_name}_part{part_num}.mp4")
 
-        logger.info(f"   🔹 Generando parte {part_num} ({start:.1f}s a {end:.1f}s)...")
+        logger.info(f"   🔹 Generando parte {part_num}/{total_parts} ({start:.1f}s a {end:.1f}s)...")
 
-        # -ss ANTES de -i = búsqueda rápida; -t = duración exacta del segmento.
-        cmd = [
-            FFMPEG_BINARY, "-y",
-            "-ss", f"{start:.3f}",
-            "-i", input_path,
-            "-t", f"{part_duration:.3f}",
-            "-c:v", "libx264", "-preset", "medium", "-crf", "18",
-            "-c:a", "aac", "-b:a", "192k",
-            "-pix_fmt", "yuv420p",
-            "-movflags", "+faststart",
-            part_path,
-        ]
+        video_filter = _part_label_filter(part_label(part_num, total_parts)) if show_label else None
+        result = _run_ffmpeg(_build_part_command(input_path, start, part_duration, part_path, video_filter))
 
-        result = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if result.returncode != 0 and video_filter:
+            # Algunas compilaciones de ffmpeg no incluyen drawtext: no se pierde la parte por eso
+            logger.warning(
+                f"⚠️ ffmpeg no pudo escribir la etiqueta 'Parte {part_num}/{total_parts}'. "
+                "Se genera esta parte sin etiqueta."
+            )
+            result = _run_ffmpeg(_build_part_command(input_path, start, part_duration, part_path, None))
+
         if result.returncode != 0:
             stderr_tail = result.stderr.strip()[-2000:]
             raise RuntimeError(
@@ -163,8 +223,6 @@ def split_video_into_parts(input_path: str, max_duration: int = 55) -> list:
             )
 
         parts_paths.append(part_path)
-        start = end
-        part_num += 1
 
     return parts_paths
 
@@ -292,7 +350,8 @@ def create_final_video(audio_path: str, background_clip_path: str, start_time: f
     """
     Monta el vídeo final con el tramo elegido por la memoria, subtítulos
     sincronizados palabra a palabra, lo renderiza y lo fracciona si dura más
-    de ~60 segundos. Devuelve la lista de archivos generados.
+    de SINGLE_VIDEO_MAX_SECONDS (cortando al final de una frase). Devuelve la lista de
+    archivos generados.
     """
     audio = None
     source_clip = None
@@ -305,12 +364,12 @@ def create_final_video(audio_path: str, background_clip_path: str, start_time: f
     master_path = str(OUTPUT_DIR / f"{story_id}_master.mp4")
 
     try:
-        # 1. Audio y transcripción con Whisper
-        logger.info("   [4.1] Cargando Whisper y transcribiendo audio...")
+        # 1. Audio y transcripción (palabra a palabra: vital para el estilo "karaoke")
+        logger.info("   [4.1] Transcribiendo audio...")
         audio = AudioFileClip(audio_path)
-        model = whisper.load_model("base")
-        # word_timestamps=True es vital para el estilo "karaoke"
-        transcription = model.transcribe(audio_path, word_timestamps=True, language="es")
+        words = transcribe_words(audio_path, language="es")
+        # Instantes en que acaba cada frase: se usan para cortar el vídeo sin partir frases
+        sentence_ends = sentence_end_times(words, total_duration=audio.duration)
 
         # 2. Fondo: tramo exacto que dicta la memoria
         logger.info("   [4.2] Preparando y reencuadrando vídeo de fondo (9:16)...")
@@ -345,42 +404,41 @@ def create_final_video(audio_path: str, background_clip_path: str, start_time: f
         # 3. Subtítulos (una palabra cada vez, estilo Impact amarillo)
         logger.info("   [4.3] Generando subtítulos sincronizados...")
         text_clips = []
-        for segment in transcription.get("segments", []):
-            for word_info in segment.get("words", []):
-                word_text = str(word_info.get("word", "")).strip()
-                start = word_info.get("start")
-                end = word_info.get("end")
+        for word_info in words:
+            word_text = str(word_info.get("word", "")).strip()
+            start = word_info.get("start")
+            end = word_info.get("end")
 
-                if not word_text or start is None or end is None or start >= audio.duration:
-                    continue
-                # Duración mínima y sin pasarse del final del audio
-                end = min(max(end, start + 0.05), audio.duration)
+            if not word_text or start is None or end is None or start >= audio.duration:
+                continue
+            # Duración mínima y sin pasarse del final del audio
+            end = min(max(end, start + 0.05), audio.duration)
 
-                txt_clip_kwargs = dict(
-                    text=word_text,
-                    font_size=SUBTITLE_FONT_SIZE,
-                    color="yellow",
-                    stroke_color="black",
-                    stroke_width=SUBTITLE_STROKE_WIDTH,
-                    method="caption",
-                    size=(900, SUBTITLE_BOX_HEIGHT),
-                    margin=(20, 20),
-                    text_align="center",
-                    vertical_align="top",
-                )
-                if SUBTITLE_FONT:
-                    txt_clip_kwargs["font"] = SUBTITLE_FONT
+            txt_clip_kwargs = dict(
+                text=word_text,
+                font_size=SUBTITLE_FONT_SIZE,
+                color="yellow",
+                stroke_color="black",
+                stroke_width=SUBTITLE_STROKE_WIDTH,
+                method="caption",
+                size=(900, SUBTITLE_BOX_HEIGHT),
+                margin=(20, 20),
+                text_align="center",
+                vertical_align="top",
+            )
+            if SUBTITLE_FONT:
+                txt_clip_kwargs["font"] = SUBTITLE_FONT
 
-                txt_clip = (
-                    TextClip(**txt_clip_kwargs)
-                    .with_start(start)
-                    .with_end(end)
-                    .with_position(("center", "center"))
-                )
-                text_clips.append(txt_clip)
+            txt_clip = (
+                TextClip(**txt_clip_kwargs)
+                .with_start(start)
+                .with_end(end)
+                .with_position(("center", "center"))
+            )
+            text_clips.append(txt_clip)
 
         if not text_clips:
-            logger.warning("   ⚠️ Whisper no devolvió ninguna palabra: el vídeo saldrá SIN subtítulos.")
+            logger.warning("   ⚠️ La transcripción no devolvió ninguna palabra: el vídeo saldrá SIN subtítulos.")
 
         # 4. Composición y render del vídeo maestro
         logger.info("   [4.4] Renderizando vídeo maestro...")
@@ -422,8 +480,12 @@ def create_final_video(audio_path: str, background_clip_path: str, start_time: f
                 except OSError:
                     pass
 
-    # 5. Fraccionar el vídeo maestro si excede el límite de Shorts
-    final_parts = split_video_into_parts(master_path, max_duration=55)
+    # 5. Fraccionar el vídeo maestro si supera el límite para subirlo entero
+    final_parts = split_video_into_parts(
+        master_path,
+        sentence_ends=sentence_ends,
+        show_label=SHOW_PART_LABEL,
+    )
 
     if len(final_parts) > 1:
         # Se conservan solo las partes; el maestro pesado sobra

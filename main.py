@@ -179,6 +179,7 @@ def run_pipeline() -> bool:
             title=story["title"],
             body=story["body"],
             output_filename=f"{story['id']}_{timestamp}.mp3",
+            narrate_title=not story.get("title_generated", False),
         )
         logger.info(f"✅ Audio generado: {audio_path}")
     except Exception as e:

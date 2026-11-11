@@ -1,12 +1,44 @@
-"""run_scheduler.py - Programador 24/7: lanza el pipeline ahora y luego cada HOURS_INTERVAL horas."""
+"""
+run_scheduler.py - Programador del bot de vídeos.
 
+Lanza el pipeline (main.py) cada SCHEDULER_HOURS horas (8 por defecto).
+
+Uso:
+    python run_scheduler.py          # bucle: se queda en marcha y lanza el bot cuando toca
+    python run_scheduler.py --once   # comprueba una vez si toca, ejecuta si hace falta y sale
+                                     # (pensado para el Programador de tareas de Windows,
+                                     #  ver instalar_tarea_programada.ps1)
+    python run_scheduler.py --now    # fuerza una ejecución ya, aunque no haya pasado el intervalo
+    python run_scheduler.py --hours 4
+
+Qué hace de más respecto a un simple "dormir 8 horas":
+  - Recuerda cuándo fue la última ejecución (data/scheduler_state.json): reiniciar el
+    programador o el PC no genera un vídeo extra ni retrasa el siguiente.
+  - Si no hay historias pendientes, no lanza el pipeline: avisa UNA vez y espera a que
+    añadas una (la detecta en menos de un minuto).
+  - Si el pipeline tarda más de SCHEDULER_TIMEOUT_HOURS (3 por defecto), lo mata con todos
+    sus procesos hijos (ffmpeg...) para que no bloquee el programador para siempre.
+  - Avisa (notificación de Windows y, si lo configuras, webhook) cuando falla, se queda
+    sin tiempo o se acaban las historias. Ver modules/notifier.py.
+  - Evita que haya dos programadores a la vez (data/scheduler.lock).
+  - Escribe su propio log en logs/scheduler.log.
+
+Variables opcionales del .env: SCHEDULER_HOURS, SCHEDULER_TIMEOUT_HOURS, NOTIFY_WEBHOOK_URL.
+"""
+
+import argparse
+import atexit
+import json
+import logging
+import os
 import subprocess
 import sys
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-# Evita errores al imprimir emojis/tildes si la consola no es UTF-8
+# Evita errores al imprimir emojis/tildes si la consola no es UTF-8 (con pythonw no hay consola)
 for _stream in (sys.stdout, sys.stderr):
     try:
         _stream.reconfigure(encoding="utf-8", errors="replace")
@@ -16,10 +48,112 @@ for _stream in (sys.stdout, sys.stderr):
 PROJECT_ROOT = Path(__file__).resolve().parent
 VENV_PYTHON = PROJECT_ROOT / ".venv" / "Scripts" / "python.exe"
 
-# Intervalo entre ejecuciones (ejemplo: cada 8 horas se lanzará un nuevo vídeo)
-HOURS_INTERVAL = 8
-SECONDS_INTERVAL = HOURS_INTERVAL * 3600
 
+def _relaunch_with_project_python() -> None:
+    """Si existe el entorno virtual y no es el intérprete actual, se relanza con él (config.py necesita python-dotenv)."""
+    if not VENV_PYTHON.exists():
+        return
+    current_dir = os.path.normcase(os.path.abspath(os.path.dirname(sys.executable)))
+    venv_dir = os.path.normcase(os.path.abspath(str(VENV_PYTHON.parent)))
+    if current_dir == venv_dir:
+        return
+    completed = subprocess.run([str(VENV_PYTHON), str(Path(__file__).resolve()), *sys.argv[1:]])
+    sys.exit(completed.returncode)
+
+
+_relaunch_with_project_python()
+sys.path.insert(0, str(PROJECT_ROOT))
+
+from config import DATA_DIR, LOG_DIR, STATUS_FILE, STORIES_DIR  # noqa: E402  (carga también el .env)
+from modules.notifier import notify  # noqa: E402
+
+
+def _env_float(name: str, default: float) -> float:
+    try:
+        value = float((os.getenv(name) or "").strip() or default)
+    except ValueError:
+        return default
+    return value if value > 0 else default
+
+
+INTERVAL_HOURS = _env_float("SCHEDULER_HOURS", 8.0)    # Horas entre ejecuciones
+TIMEOUT_HOURS = _env_float("SCHEDULER_TIMEOUT_HOURS", 3.0)  # Máximo que puede tardar una ejecución
+POLL_SECONDS = 30                                      # Cada cuánto comprueba si toca (modo bucle)
+LOCK_STALE_SECONDS = 300                               # Un bloqueo sin renovar en este tiempo se considera muerto
+
+STATE_FILE = DATA_DIR / "scheduler_state.json"
+LOCK_FILE = DATA_DIR / "scheduler.lock"
+LOG_FILE = LOG_DIR / "scheduler.log"
+
+logger = logging.getLogger("scheduler")
+
+
+# ============================================================
+#  Registro, estado y bloqueo
+# ============================================================
+
+def _setup_logging() -> None:
+    logger.setLevel(logging.INFO)
+    formatter = logging.Formatter("%(asctime)s [%(levelname)s] %(message)s")
+
+    file_handler = RotatingFileHandler(LOG_FILE, maxBytes=1_000_000, backupCount=3, encoding="utf-8")
+    file_handler.setFormatter(formatter)
+    logger.addHandler(file_handler)
+
+    if sys.stdout is not None:  # con pythonw no hay consola
+        console = logging.StreamHandler(sys.stdout)
+        console.setFormatter(formatter)
+        logger.addHandler(console)
+
+
+def _load_state() -> dict:
+    try:
+        data = json.loads(STATE_FILE.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except FileNotFoundError:
+        return {}
+    except Exception as e:
+        logger.warning(f"No se pudo leer {STATE_FILE.name} ({e}). Se empieza con un estado nuevo.")
+        return {}
+
+
+def _save_state(state: dict) -> None:
+    STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = STATE_FILE.with_suffix(".tmp")
+    tmp_path.write_text(json.dumps(state, indent=4, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp_path, STATE_FILE)
+
+
+def _acquire_lock() -> bool:
+    """Crea el bloqueo. Devuelve False si otro programador lo ha renovado hace menos de 5 minutos."""
+    try:
+        age = time.time() - LOCK_FILE.stat().st_mtime
+    except FileNotFoundError:
+        age = None
+    if age is not None and age < LOCK_STALE_SECONDS:
+        return False
+    LOCK_FILE.parent.mkdir(parents=True, exist_ok=True)
+    LOCK_FILE.write_text(str(os.getpid()), encoding="utf-8")
+    return True
+
+
+def _touch_lock() -> None:
+    try:
+        LOCK_FILE.touch()
+    except OSError:
+        pass
+
+
+def _release_lock() -> None:
+    try:
+        LOCK_FILE.unlink()
+    except OSError:
+        pass
+
+
+# ============================================================
+#  Ejecución del pipeline
+# ============================================================
 
 def get_python_executable() -> str:
     """Devuelve el intérprete de Python del entorno virtual si existe."""
@@ -28,44 +162,211 @@ def get_python_executable() -> str:
     return sys.executable
 
 
-def run_bot() -> None:
-    """Ejecuta main.py en un proceso aparte y comprueba su código de salida."""
-    print(f"\n🚀 [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] Iniciando ciclo automático del bot...")
-    print(f"🐍 Intérprete usado: {get_python_executable()}")
+def _pending_stories() -> int:
+    return len(list(STORIES_DIR.glob("*.txt")))
+
+
+def _kill_process_tree(proc: subprocess.Popen) -> None:
+    """Mata el proceso y todos sus hijos (ffmpeg, etc.), no solo Python."""
+    try:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True)
+        else:
+            proc.kill()
+    except Exception:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+
+
+def _write_status(status: str, stage: str, message: str) -> None:
+    """Un proceso matado no puede actualizar run_status.json: lo hacemos aquí."""
+    try:
+        STATUS_FILE.write_text(
+            json.dumps(
+                {
+                    "status": status,
+                    "stage": stage,
+                    "message": message,
+                    "progress": None,
+                    "updated_at": datetime.now().isoformat(timespec="seconds"),
+                },
+                indent=4,
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+    except OSError:
+        pass
+
+
+def _last_status_message() -> str:
+    try:
+        data = json.loads(STATUS_FILE.read_text(encoding="utf-8"))
+        return f"{data.get('stage', '?')}: {data.get('message', '')}".strip()
+    except Exception:
+        return ""
+
+
+def run_bot() -> tuple[str, str]:
+    """
+    Ejecuta main.py en un proceso aparte.
+
+    Devuelve (resultado, detalle) con resultado "ok", "failed" o "timeout".
+    """
+    python = get_python_executable()
+    logger.info(f"🚀 Iniciando el pipeline (intérprete: {python}, tiempo máximo: {TIMEOUT_HOURS:g} h)...")
+
+    popen_kwargs = {}
+    if sys.stdout is None or not sys.stdout.isatty():
+        # Sin consola (pythonw / Programador de tareas): main.py ya escribe su propio log en logs/
+        popen_kwargs["stdout"] = subprocess.DEVNULL
+        popen_kwargs["stderr"] = subprocess.DEVNULL
+        if os.name == "nt":
+            popen_kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
+
+    proc = subprocess.Popen([python, str(PROJECT_ROOT / "main.py")], cwd=PROJECT_ROOT, **popen_kwargs)
+    deadline = time.monotonic() + TIMEOUT_HOURS * 3600
 
     try:
-        # main.py termina con código 1 si el pipeline falla, así que check=True lo detecta
-        subprocess.run(
-            [get_python_executable(), str(PROJECT_ROOT / "main.py")],
-            cwd=PROJECT_ROOT,
-            check=True,
-        )
-        print(f"✅ [{datetime.now().strftime('%H:%M:%S')}] Ciclo completado con éxito.")
-    except subprocess.CalledProcessError as e:
-        print(
-            f"❌ [{datetime.now().strftime('%H:%M:%S')}] El ciclo falló (código {e.returncode}). "
-            "Revisa logs/ y data/run_status.json. El programador seguirá funcionando."
-        )
-    except Exception as e:
-        print(f"❌ [{datetime.now().strftime('%H:%M:%S')}] Error inesperado: {e}")
-
-
-def main() -> None:
-    print("=" * 60)
-    print("🕒 PROGRAMADOR 24/7 — Bot de Vídeos Automatizado")
-    print(f"✨ El bot se ejecutará automáticamente cada {HOURS_INTERVAL} horas.")
-    print("⚠️ Deja esta ventana abierta en segundo plano. Para detenerlo, pulsa Ctrl + C.")
-    print("=" * 60)
-
-    try:
-        run_bot()  # Primera ejecución inmediata al arrancar
         while True:
-            print(f"\n💤 Durmiendo... Próxima ejecución en {HOURS_INTERVAL} horas.")
-            time.sleep(SECONDS_INTERVAL)
-            run_bot()
+            try:
+                code = proc.wait(timeout=POLL_SECONDS)
+                break
+            except subprocess.TimeoutExpired:
+                _touch_lock()  # sigue vivo: que nadie piense que el bloqueo está muerto
+                if time.monotonic() > deadline:
+                    _kill_process_tree(proc)
+                    message = f"El pipeline superó el límite de {TIMEOUT_HOURS:g} horas y se detuvo."
+                    _write_status("failed", "timeout", message)
+                    return "timeout", message
     except KeyboardInterrupt:
-        print("\n🛑 Programador detenido manualmente por el usuario.")
+        _kill_process_tree(proc)
+        raise
+
+    if code == 0:
+        return "ok", "Vídeo generado correctamente."
+    return "failed", _last_status_message() or f"main.py terminó con código {code}."
+
+
+def _is_due(state: dict, interval_hours: float, now: datetime) -> bool:
+    last = state.get("last_run_at")
+    if not last:
+        return True
+    try:
+        last_dt = datetime.fromisoformat(last)
+    except ValueError:
+        return True
+    if last_dt > now:  # el reloj se retrasó: no esperar indefinidamente
+        return True
+    return now - last_dt >= timedelta(hours=interval_hours)
+
+
+def _next_run_text(state: dict, interval_hours: float) -> str:
+    try:
+        next_dt = datetime.fromisoformat(state["last_run_at"]) + timedelta(hours=interval_hours)
+        return next_dt.strftime("%Y-%m-%d %H:%M")
+    except Exception:
+        return "en cuanto sea posible"
+
+
+def check_and_run(state: dict, interval_hours: float, force: bool = False) -> str:
+    """
+    Si toca (o `force`), lanza el pipeline y actualiza el estado.
+
+    Devuelve "not_due", "no_stories", "ok", "failed" o "timeout".
+    """
+    now = datetime.now()
+    if not force and not _is_due(state, interval_hours, now):
+        return "not_due"
+
+    if _pending_stories() == 0:
+        if not state.get("no_stories_notified"):
+            logger.warning(f"No hay historias pendientes en {STORIES_DIR}. Se esperará a que añadas alguna.")
+            notify("No quedan historias pendientes. Añade un .txt a data/stories/ para que el bot siga publicando.")
+            state["no_stories_notified"] = True
+            _save_state(state)
+        return "no_stories"
+
+    state["no_stories_notified"] = False
+    state["last_run_at"] = now.isoformat(timespec="seconds")
+    state["last_status"] = "running"
+    _save_state(state)
+
+    result, detail = run_bot()
+    state["last_status"] = result
+    state["last_message"] = detail
+    state["last_finished_at"] = datetime.now().isoformat(timespec="seconds")
+
+    if result == "ok":
+        state["consecutive_failures"] = 0
+        logger.info(f"✅ Ciclo completado con éxito. Próxima ejecución: {_next_run_text(state, interval_hours)}.")
+        if _pending_stories() == 0:
+            notify("Se ha procesado la última historia pendiente. Añade más .txt a data/stories/.")
+            state["no_stories_notified"] = True  # ya se ha avisado: no repetirlo en la siguiente comprobación
+    else:
+        failures = int(state.get("consecutive_failures", 0)) + 1
+        state["consecutive_failures"] = failures
+        logger.error(f"❌ El ciclo falló ({result}): {detail}")
+        notify(f"El ciclo falló ({failures} seguido(s)): {detail} Revisa logs/ y data/run_status.json.")
+
+    _save_state(state)
+    return result
+
+
+# ============================================================
+#  Punto de entrada
+# ============================================================
+
+def _parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Programador del bot de vídeos de historias.")
+    parser.add_argument("--once", action="store_true", help="comprobar una vez si toca, ejecutar si hace falta y salir")
+    parser.add_argument("--now", action="store_true", help="forzar una ejecución ahora aunque no haya pasado el intervalo")
+    parser.add_argument("--hours", type=float, default=INTERVAL_HOURS, help=f"horas entre ejecuciones (por defecto {INTERVAL_HOURS:g})")
+    args = parser.parse_args()
+    if args.hours <= 0:
+        parser.error("--hours debe ser mayor que 0")
+    return args
+
+
+def main() -> int:
+    args = _parse_args()
+    _setup_logging()
+
+    if not _acquire_lock():
+        if args.once:
+            # Con la tarea de Windows, esta comprobación se repite cada pocos minutos mientras
+            # un ciclo largo sigue en marcha: es lo normal, no un error.
+            logger.info("Ya hay una ejecución en curso (data/scheduler.lock): se omite esta comprobación.")
+            return 0
+        logger.error("Ya hay otro programador en marcha (data/scheduler.lock). No se inicia este.")
+        return 1
+    atexit.register(_release_lock)
+
+    state = _load_state()
+    force = args.now
+
+    try:
+        if args.once:
+            result = check_and_run(state, args.hours, force)
+            return 1 if result in ("failed", "timeout") else 0
+
+        logger.info("=" * 60)
+        logger.info("🕒 PROGRAMADOR — Bot de Vídeos Automatizado")
+        logger.info(f"✨ Se ejecutará cada {args.hours:g} horas. Próxima ejecución: {_next_run_text(state, args.hours)}.")
+        logger.info("⚠️ Deja esta ventana abierta. Para detenerlo, pulsa Ctrl + C.")
+        logger.info("=" * 60)
+
+        while True:
+            check_and_run(state, args.hours, force)
+            force = False
+            _touch_lock()
+            time.sleep(POLL_SECONDS)
+    except KeyboardInterrupt:
+        logger.info("🛑 Programador detenido manualmente por el usuario.")
+        return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

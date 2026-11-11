@@ -12,9 +12,10 @@ Formato esperado de cada archivo .txt:
     Resto del cuerpo de la historia, puede ocupar
     varias líneas y párrafos.
 
-Si el archivo no tiene una línea en blanco separando título y cuerpo,
-se asume que TODO el archivo es el cuerpo y se genera un título a partir
-del nombre del archivo.
+Si el archivo no tiene cuerpo aparte, o su primera línea es demasiado larga
+para ser un título (más de MAX_TITLE_CHARS caracteres), se asume que TODO el
+archivo es el cuerpo y se genera un título a partir del nombre del archivo.
+Ese título generado sirve para nombrar/publicar el vídeo, pero NO se narra.
 
 Estado de cada historia (la carpeta es la fuente de verdad):
   - Pendiente: el .txt está en STORIES_DIR. Se procesan por orden alfabético.
@@ -33,6 +34,7 @@ from pathlib import Path
 from typing import Optional
 
 from config import STORIES_DIR, USED_STORIES_DIR, STORY_HISTORY_FILE
+from modules.text_utils import MAX_TITLE_CHARS, split_title_and_body, title_from_filename
 
 logger = logging.getLogger("reddit_bot")
 
@@ -106,29 +108,25 @@ def _read_text(path: Path) -> str:
 
 
 def _parse_story_file(path: Path) -> dict:
-    """Divide el contenido de un .txt en título + cuerpo."""
-    raw = _read_text(path).strip()
-    lines = raw.splitlines()
+    """
+    Divide el contenido de un .txt en título + cuerpo.
 
-    if not lines:
-        raise ValueError("el archivo está vacío")
-
-    titulo = lines[0].strip()
-    resto = lines[1:]
-
-    # Si la línea siguiente al título está en blanco, es el separador título/cuerpo
-    if resto and resto[0].strip() == "":
-        resto = resto[1:]
-
-    cuerpo = "\n".join(resto).strip()
-
-    if not cuerpo:
-        # No había cuerpo aparte: todo el archivo es el cuerpo y el título se
-        # genera a partir del nombre del archivo ("historia_01.txt" -> "Historia 01").
-        cuerpo = titulo
-        titulo = path.stem.replace("_", " ").replace("-", " ").strip().capitalize()
-
-    return {"title": titulo, "body": cuerpo}
+    Devuelve {"title", "body", "title_generated"}. `title_generated` es True cuando
+    el título no sale del texto (no había cuerpo aparte o la primera línea era
+    demasiado larga para ser un título) y se ha creado a partir del nombre del archivo
+    ("historia_01.txt" -> "Historia 01").
+    """
+    titulo, cuerpo, generado = split_title_and_body(
+        _read_text(path),
+        fallback_title=title_from_filename(path.stem),
+        max_title_chars=MAX_TITLE_CHARS,
+    )
+    if generado:
+        logger.info(
+            f"ℹ️ '{path.name}' no tiene un título propio (primera línea ausente o de más de "
+            f"{MAX_TITLE_CHARS} caracteres): se usa '{titulo}' como título y no se narra."
+        )
+    return {"title": titulo, "body": cuerpo, "title_generated": generado}
 
 
 def get_next_story() -> Optional[dict]:
@@ -160,12 +158,15 @@ def get_next_story() -> Optional[dict]:
 
         titulo = parsed["title"]
         cuerpo = parsed["body"]
-        texto_completo = f"{titulo}. {cuerpo}"
+        titulo_generado = parsed["title_generated"]
+        # Un título generado a partir del nombre del archivo no forma parte de la narración
+        texto_completo = cuerpo if titulo_generado else f"{titulo}. {cuerpo}"
 
         return {
             "id": archivo.stem,
             "title": titulo,
             "body": cuerpo,
+            "title_generated": titulo_generado,
             "texto_completo": texto_completo,
             "length": len(texto_completo),
             "source_file": str(archivo),
