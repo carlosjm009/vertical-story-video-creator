@@ -1,12 +1,12 @@
 # Hoja de ruta — Reddit Story Video Bot
 
 > Documento vivo. Marca `[x]` cuando algo esté hecho. Las estimaciones de tiempo son
-> orientativas, no compromisos. Última revisión: 2026-11-11.
+> orientativas, no compromisos. Última revisión: 2026-11-12.
 
-Índice: [1. Estado actual](#1-estado-actual) · [2. Haz esto ya](#2-haz-esto-ya) ·
+Índice: [1. Estado actual](#1-estado-actual) · [2. Siguiente paso](#2-siguiente-paso) ·
 [3. Pasos priorizados](#3-pasos-priorizados) · [4. Ideas pendientes](#4-ideas-pendientes-backlog) ·
-[5. Plan para el .exe](#5-plan-para-convertirlo-en-exe) · [6. Documentación](#6-documentación-readme-vs-guía) ·
-[7. Decisiones abiertas](#7-decisiones-abiertas)
+[5. Plan para el .exe](#5-plan-para-convertirlo-en-exe) · [6. Documentación](#6-documentación) ·
+[7. Decisiones tomadas](#7-decisiones-tomadas)
 
 ---
 
@@ -18,38 +18,45 @@
   cuerpo aparte, el título se genera a partir del nombre del archivo y **no se narra**
   (`modules/text_utils.py`, usado por `story_loader.py`, `tts.py` y `main.py`).
 - [x] **Emojis.** Se quitan del título y del cuerpo antes de generar la voz.
-- [x] **Troceado por frases.** Los cortes caen en el final de frase más tardío que quepa en
-  `PART_MAX_SECONDS` (55 por defecto), nunca dejan una parte final de menos de 10 s y cada parte
-  lleva "Parte X/Y" arriba (`modules/splitting.py`, `video_editor.py`).
+- [x] **Troceado por frases y duración configurable.** Un vídeo de hasta `SINGLE_VIDEO_MAX_SECONDS`
+  (90 s) sale entero; si dura más, se divide en el menor número de partes posible, de
+  `PART_MIN_SECONDS` a `PART_MAX_SECONDS` (45–90 s), con cada corte en un final de frase cercano al
+  reparto equilibrado y "Parte X/Y" arriba de cada parte (`modules/splitting.py`, `video_editor.py`).
 - [x] **Programador.** Recuerda la última ejecución (`data/scheduler_state.json`), no lanza nada si no
   hay historias, avisa una sola vez, mata ejecuciones de más de 3 h, tiene `--once`/`--now`/`--hours`,
   escribe en `logs/scheduler.log` y usa un bloqueo para no duplicarse. Hay también
   `instalar_tarea_programada.ps1` y avisos por notificación de Windows y webhook opcional.
-- [x] **Punto 7.** `faster-whisper` como transcriptor preferido (con respaldo a `openai-whisper`),
-  `requirements.txt` con rangos, `requirements.lock.txt` con versiones exactas y 23 tests en `tests/`.
+- [x] **`faster-whisper`** como transcriptor preferido (con respaldo a `openai-whisper`),
+  `requirements.txt` con rangos y `requirements.lock.txt` con versiones exactas.
+
+### Hecho el 12 de noviembre de 2026
+
+- [x] **Sección 2 anterior completada** (confirmado por el usuario): `faster-whisper` instalado en el
+  `.venv`, vídeo revisado, commit, programador elegido e historias añadidas.
+- [x] **Documentación revisada y alineada con el código** (P1): `README.md` corto, `GUIA_DE_USO.md` como
+  manual único, `docs/DESARROLLO.md` para desarrolladores y README de `data/` reducidos a un enlace.
+  Detalle en la [sección 6](#6-documentación).
+- [x] **Pequeños arreglos (P7):** el aviso de que falta `faster-whisper` ya indica el motivo y el
+  comando de instalación; el `--once` con otro ciclo en marcha ya registra un aviso informativo y sale
+  con código 0; el `.ps1` se guarda con BOM UTF-8.
+- [x] **Tests nuevos escritos (P7):** 44 tests en `tests/test_story_loader.py`, `tests/test_scheduler.py`
+  y `tests/test_config.py`. **Pendiente de ejecutarlos** (sección 2).
+- [x] `run_scheduler.py` ya no se relanza con el Python del `.venv` al **importarlo** (solo al ejecutarlo
+  como script), para poder probarlo sin efectos secundarios.
 
 ### Comprobado en un ciclo real (11/11, 09:57–10:16)
 
-- El pipeline completo funcionó con los cambios: historia → voz → subtítulos → troceado →
-  publicación local → historia movida a `usadas/`.
-- El troceado nuevo hizo lo esperado: un vídeo de 66,2 s salió en 2 partes con el corte en **54,1 s**
-  (final de frase), no en los 55,0 s exactos de antes.
+- El pipeline completo funcionó: historia → voz → subtítulos → troceado → publicación local → historia
+  movida a `usadas/`.
+- El troceado hizo lo esperado con el límite de 55 s que había entonces: un vídeo de 66,2 s salió en 2
+  partes con el corte en **54,1 s** (final de frase). Con los valores actuales (90/45/90) ese mismo
+  vídeo saldría entero.
 - El programador avisó al terminar la última historia pendiente y fijó la próxima ejecución a las 17:57.
-- `compileall` sin errores y los 23 tests en verde.
+- `compileall` sin errores y los 23 tests de entonces en verde.
 
-### Problemas y dudas detectados
+### Problemas abiertos
 
-1. **`faster-whisper` está instalado en el Python global, no en el `.venv`.** El `pip install` se ejecutó
-   sin activar el entorno virtual (en el log se ve `...\AppData\Local\Python\pythoncore-3.14-64`). Por
-   eso el bot sigue usando `openai-whisper` y muestra el aviso de FP16. Solución en la sección 2.
-2. **Ahora mismo no hay nada programado.** El `--once` lo lanzaste a mano: el "próxima ejecución 17:57"
-   solo se cumple si hay un programador en marcha (bucle en una ventana o tarea de Windows).
-3. **No hay historias pendientes** (`data/stories/` solo tiene el README). A las 17:57, aunque toque,
-   el programador no lanzará nada.
-4. **La etiqueta "Parte X/Y" no está comprobada a simple vista.** No hay aviso de `drawtext` en el log
-   (si fallara, se registraría y la parte saldría sin etiqueta), así que probablemente se escribió, pero
-   conviene abrir un vídeo y verlo.
-5. **Este ciclo fue más lento que el del 8 de noviembre.**
+1. **Este ciclo fue más lento que el del 8 de noviembre.**
 
    | Fase | 8/11 (68,5 s de vídeo) | 11/11 (66,2 s de vídeo) |
    |---|---|---|
@@ -57,36 +64,43 @@
    | Troceado | 1 min 54 s | 3 min 50 s |
    | Ciclo completo | 13 min 06 s | 18 min 34 s |
 
-   Puede ser carga puntual del PC (instalabas paquetes) o el filtro de la etiqueta, que obliga a
-   recodificar con un filtro de vídeo. No es concluyente: hay que medir más ciclos.
-6. **Los vídeos pesan mucho.** Una historia de 66 s ocupa unos 109 MB y las de 147 s unos 200 MB. A tres
-   ciclos al día son unos 0,3–0,6 GB diarios (10–18 GB al mes) más los audios, y nada se borra.
+   Puede ser carga puntual del PC (se instalaban paquetes) o el filtro de la etiqueta, que obliga a
+   recodificar con un filtro de vídeo. No es concluyente: hay que medir más ciclos (P3).
+2. **Los vídeos pesan mucho.** Una historia de 66 s ocupa unos 109 MB y las de 147 s unos 200 MB. A tres
+   ciclos al día son unos 0,3–0,6 GB diarios (10–18 GB al mes) más los audios, y nada se borra (P6).
+3. **Sin candado a nivel de pipeline:** GUI, `run.py` y programador pueden procesar a la vez la misma
+   historia (P2).
+
+*Resueltos el 12/11:* `faster-whisper` en el entorno equivocado, programador sin elegir, sin historias
+pendientes y etiqueta "Parte X/Y" sin comprobar a simple vista.
 
 ---
 
-## 2. Haz esto ya
+## 2. Siguiente paso
 
-Son unos 15 minutos y no requieren cambios de código.
+Unos 10 minutos, sin cambios de código:
 
-1. **Instalar `faster-whisper` en el entorno correcto.**
+1. **Ejecutar la comprobación y los tests**, que incluyen los 44 nuevos (nadie los ha ejecutado aún):
 
    ```powershell
-   cd /d D:\carlos\programar\reddit_video_bot
-   .\.venv\Scripts\python.exe -m pip install faster-whisper
+   Set-Location D:\carlos\programar\reddit_video_bot
+   .\.venv\Scripts\python.exe -m compileall -q .
+   .\.venv\Scripts\python.exe -m unittest discover -s tests -t . -v
    ```
 
-   En el siguiente ciclo, el log debe mostrar `Transcribiendo con faster-whisper` **sin** la línea
-   siguiente de `openai-whisper` ni el aviso de FP16. La primera vez descargará el modelo `base`
-   (unos 140 MB). Cuando funcione, regenera el archivo de versiones:
-   `.\.venv\Scripts\python.exe -m pip freeze > requirements.lock.txt`.
-2. **Ver un vídeo de `assets/output/`** y comprobar que "Parte 1/2" aparece arriba, que no tapa los
-   subtítulos del centro y que el corte cae al final de una frase.
-3. **Hacer commit** de los cambios (`git status`, `git add -A`, `git commit`). `.gitignore` ya excluye
-   `.env`, `data/` y `assets/`.
-4. **Elegir cómo se ejecutará el programador** (solo una de las dos):
-   - Ventana abierta: `.\.venv\Scripts\python.exe run_scheduler.py`.
-   - Tarea de Windows sin ventana: `.\instalar_tarea_programada.ps1` (para quitarla, con `-Remove`).
-5. **Añadir historias** a `data/stories/` (o desde la pestaña Historias de la GUI).
+   Si alguno falla, lo más probable es un error del propio test, no del bot: pásame la salida.
+2. **Hacer commit** de la documentación, los tests y el cambio de `run_scheduler.py`.
+3. **Antes de hacer público el repositorio**, comprobar que nunca se subieron secretos ni datos:
+
+   ```powershell
+   git ls-files | Select-String -Pattern '\.pdf$|^data/|^\.env$|client_secrets|youtube_token'
+   git log --all --oneline -- .env data/client_secrets.json data/youtube_token.json "*.pdf"
+   ```
+
+   La primera orden solo debería listar `data/README.md` y `data/stories/README.md`. La segunda no
+   debería devolver nada. Si devuelve commits, hay que limpiar el historial **antes** de publicar.
+4. **Elegir una licencia** (decisión abierta, sección 7). Sin ella, el repositorio público no da permiso
+   a nadie para usarlo.
 
 ---
 
@@ -94,14 +108,9 @@ Son unos 15 minutos y no requieren cambios de código.
 
 Cada punto indica por qué importa, cómo abordarlo, cuánto cuesta y cuándo se da por hecho.
 
-### P1. Reorganizar la documentación
+### P1. Reorganizar la documentación — hecho
 
-- **Por qué:** `README.md`, `GUIA_DE_USO.md`, `data/README.md` y `data/stories/README.md` se solapan y ya
-  se contradicen. Además `.gitignore` ignora `data/`, así que los dos README de esa carpeta nunca se
-  versionan. Detalle en la [sección 6](#6-documentación-readme-vs-guía).
-- **Cómo:** opción A de la sección 6 (README corto + guía como manual único + `docs/DESARROLLO.md`).
-- **Esfuerzo:** 1–2 horas. Sin riesgo para el código.
-- **Hecho cuando:** cada dato aparece en un solo sitio y la guía ya no contiene afirmaciones falsas.
+Ver la [sección 6](#6-documentación). Queda solo mantener la regla de "cada dato en un solo sitio".
 
 ### P2. Candado a nivel de pipeline
 
@@ -143,21 +152,22 @@ es lo que tarda: unos 10–14 minutos para algo más de un minuto de vídeo.
   - **Tiempo esperado:** probablemente de varios minutos en vez de más de diez. Es una estimación: hay
     que medirlo.
   - **Riesgo:** la fidelidad visual de los subtítulos (posición y contorno) debe compararse con la
-    versión actual. Conviene conservar el camino antiguo tras un ajuste (`RENDER_ENGINE=moviepy|ffmpeg`)
-    hasta fiarse del nuevo.
+    versión actual. **Decisión tomada:** conservar el camino antiguo tras un ajuste
+    (`RENDER_ENGINE=moviepy|ffmpeg`) hasta fiarse del nuevo.
 - **Hecho cuando:** un vídeo de ~1 minuto tarda claramente menos de lo actual y los subtítulos se ven
   igual.
 
-### P4. Decidir la duración de las partes
+### P4. Decidir la duración de las partes — decidido, falta probar en YouTube
 
-- **Por qué:** YouTube Shorts admite hasta **3 minutos** desde octubre de 2024 (y debe ser vertical o
-  cuadrado). Una historia de 2:30 podría ser un solo vídeo, con menos subidas y sin cortes.
-- **Cómo:** probar `PART_MAX_SECONDS=180` en YouTube. Fíjate en la retención, no solo en las
+- **Decisión:** vídeos de 90 s o menos, enteros; si no, partes de **mínimo 45 s**. Es justo lo que hace
+  la configuración por defecto desde el 12/11 (`SINGLE_VIDEO_MAX_SECONDS=90`, `PART_MIN_SECONDS=45`,
+  `PART_MAX_SECONDS=90`). Comprueba que tu `.env` no conserve los 55 s antiguos.
+- **Pendiente (cuando publiques en YouTube):** YouTube Shorts admite hasta **3 minutos** desde octubre de
+  2024 (vertical o cuadrado). Probar `PART_MAX_SECONDS=180` y fijarse en la retención, no solo en las
   visualizaciones. TikTok tiene sus propios límites: compruébalos antes de fijar un valor único. El
   troceado por frases ya funciona con cualquier valor entre 20 y 180.
-- **Esfuerzo:** cambiar un valor del `.env`. Es una decisión de contenido.
 
-### P5. YouTube: cuota y privacidad
+### P5. YouTube: cuota y privacidad — aparcado (por ahora solo local)
 
 - **Cuota:** la cuota por defecto permite unas **6 subidas al día**. Con ciclos cada 8 horas (3 al día) y
   2–3 partes cada uno hay 6–9 subidas: se agotaría. Opciones: partes más largas (P4), ciclos cada 12
@@ -172,23 +182,22 @@ es lo que tarda: unos 10–14 minutos para algo más de un minuto de vídeo.
 ### P6. Limpieza automática de archivos
 
 - **Por qué:** `assets/audio/`, `assets/output/` y los masters huérfanos crecen sin parar (ver el
-  problema 6 de la sección 1). Un `_master.mp4` a medias se queda si se cancela un render.
+  problema 2 de la sección 1). Un `_master.mp4` a medias se queda si se cancela un render.
 - **Cómo:** `modules/cleanup.py` que, al terminar cada ciclo, borra audios de más de N días, masters
   huérfanos y, opcionalmente, vídeos ya publicados con éxito de más de N días. `CLEANUP_DAYS=14` en el
   `.env`; `0` desactiva la limpieza. Registrar lo borrado y nunca tocar historias ni `data/`.
 - **Hecho cuando:** tras varios ciclos, `assets/` deja de crecer indefinidamente.
 
-### P7. Pequeños arreglos y tests
+### P7. Pequeños arreglos y tests — hecho, falta ejecutar los tests
 
-- [ ] Registrar **por qué** falta `faster-whisper` (hoy el `ImportError` se descarta sin decir nada).
-- [ ] En `--once`, bajar a nivel informativo el aviso de "ya hay otro programador" y salir con código 0:
-  con la tarea de Windows cada 30 minutos, genera una línea de error cada media hora mientras hay un
-  ciclo en marcha.
-- [ ] Tests para `story_loader` (título largo, archivo vacío, codificación), para `_is_due` y
-  `check_and_run` del programador (con el pipeline simulado) y para `config.validate_backend_settings`.
-- [ ] Guardar `instalar_tarea_programada.ps1` con BOM UTF-8 para que Windows PowerShell 5.1 muestre bien
+- [x] Registrar **por qué** falta `faster-whisper` (`modules/transcriber.py`).
+- [x] En `--once`, bajar a nivel informativo el aviso de "ya hay otro programador" y salir con código 0.
+- [x] Tests para `story_loader`, para `_is_due` y `check_and_run` del programador (con el pipeline
+  simulado) y para `config` (`validate_backend_settings`, variables y `save_env_config`).
+  **Pendiente de ejecutar** (sección 2).
+- [x] Guardar `instalar_tarea_programada.ps1` con BOM UTF-8 para que Windows PowerShell 5.1 muestre bien
   las tildes.
-- [ ] Revisar `GUIA_DE_USO.md` (ver P1).
+- [x] Revisar `GUIA_DE_USO.md` (ver sección 6).
 
 ---
 
@@ -200,24 +209,6 @@ Ordenadas dentro de cada área por valor aproximado.
 - Importar historias desde la GUI (pegar texto o URL) y guardarlas con el formato correcto.
 - Traducción automática de historias en otro idioma, con revisión antes de narrar.
 - Generación de título, descripción y hashtags para cada publicación.
-
-**Organización de historias**
-- **Una carpeta por historia** (pedido el 11/11/2026). Hoy todos los `.txt` están sueltos en
-  `data/stories/`, se procesan por orden alfabético y las historias en varias partes solo se distinguen
-  por el nombre (`... parte 1.txt`, `... parte 2.txt`).
-  - **Propuesta:** `data/stories/<título>/historia.txt`. Las historias en varias partes irían como
-    `parte 1.txt`, `parte 2.txt` dentro de su carpeta. Al terminar, se mueve la carpeta entera a
-    `data/stories/usadas/<título>/`, y los resultados (audio y vídeos) a `assets/output/<título>/`.
-  - **A decidir:** cómo se nombran las carpetas (hay que quitar los caracteres que Windows no admite:
-    `? : " < > | * / \`) y cómo se ordenan (¿prefijo numérico?). Con títulos largos, además, hay que vigilar
-    el límite de 260 caracteres de ruta de Windows.
-  - **Compatibilidad:** seguir aceptando `.txt` sueltos durante la transición (`get_next_story` buscaría
-    primero en las carpetas y después `*.txt`), con un botón o script que migre los existentes.
-  - **Toca:** `story_loader.py` (`get_next_story`, `mark_story_as_used`), `main.py` (rutas de salida), la
-    pestaña Historias de la GUI, `GUIA_DE_USO.md` y `docs/DESARROLLO.md` (sección de historias), y nuevos
-    tests de `story_loader`. Conviene hacerlo junto con P1 y P7, que ya tocan esos documentos y tests.
-  - **Hecho cuando:** cada historia vive en su carpeta, una ejecución completa la mueve a `usadas/` con sus
-    vídeos agrupados, y los `.txt` sueltos antiguos siguen funcionando.
 
 **Vídeo**
 - Tarjeta de título estilo Reddit al principio del vídeo.
@@ -234,22 +225,25 @@ Ordenadas dentro de cada área por valor aproximado.
   vídeos organizados por historia y parte para subirlos a mano, y registrar qué se subió.
 
 **Mantenimiento y repositorio**
-- Mover los dos PDF de la raíz a `docs/` (o fuera del repositorio) y revisar que no contengan datos
-  privados.
-- Ajustar `.gitignore`: quitar `data/` completo y listar solo lo que de verdad no debe subirse
-  (`data/*.json`, `data/youtube_token.json`, `data/client_secrets.json`, `data/stories/`).
+- **Licencia** del repositorio (ver decisiones abiertas, sección 7).
+- Los dos PDF de la raíz ya están excluidos por `*.pdf` en `.gitignore`; comprobar con los comandos de la
+  sección 2 que nunca se subieron y, si no aportan nada al repositorio, guardarlos fuera de él.
 - Control de versiones del propio bot (número de versión y registro de cambios).
+- Cuando exista el .exe, publicarlo en **GitHub Releases** (no dentro del repositorio), con notas de
+  versión y la suma SHA-256 del instalador.
 
 **Riesgo de contenido**
 - Historias de otros y gameplay ajeno pueden chocar con las políticas de contenido reutilizado y de
-  monetización de las plataformas. No es un problema técnico, pero condiciona la estrategia.
+  monetización de las plataformas. No es un problema técnico, pero condiciona la estrategia. Y como el
+  repositorio es público, conviene que el README siga avisando de ello.
 
 ---
 
 ## 5. Plan para convertirlo en .exe
 
 Es viable, pero **no basta con ejecutar PyInstaller**: el código actual asume que existe Python, el
-código fuente y una carpeta de proyecto escribible.
+código fuente y una carpeta de proyecto escribible. Como la decisión es **repartirlo** (el repositorio es
+público y cualquiera debe poder descargarlo y usarlo), se aplican las fases A a D.
 
 ### Obstáculos del código actual
 
@@ -267,9 +261,7 @@ código fuente y una carpeta de proyecto escribible.
 
 ### Fases
 
-**Fase 0 — Decidir el alcance.** ¿Es solo para ti o para repartir? Si es solo para ti, un acceso directo
-a `pythonw.exe` con icono (o la tarea programada actual) da casi el mismo resultado con una décima parte
-del esfuerzo. El resto del plan asume que se reparte.
+**Fase 0 — Decidir el alcance.** Decidido: se reparte (ver sección 7).
 
 **Fase A — Preparar el código** (útil aunque nunca hagas el .exe; 2–4 días):
 - [ ] A1. `APP_DIR` y `RESOURCE_DIR` en `config.py`, detectando si el programa está empaquetado.
@@ -298,86 +290,71 @@ del esfuerzo. El resto del plan asume que se reparte.
 - [ ] D1. Versionado y registro de cambios.
 - [ ] D2. Proceso de actualización para `edge-tts` y `yt-dlp` (o CI que reconstruya el instalador).
 - [ ] D3. Firma de código, de pago, si lo repartes: reduce los avisos de SmartScreen y antivirus.
+- [ ] D4. Publicar cada versión en GitHub Releases.
 
 ### Tamaño y licencias
 - **Tamaño:** del orden de cientos de MB con `faster-whisper` y ffmpeg incluidos, y varios GB con
   PyTorch. Orden de magnitud: hay que medirlo.
 - **FFmpeg:** las compilaciones con x264 son GPL. Al redistribuirlas hay que cumplir la licencia
   (aviso y acceso al código fuente).
+- **Fuente:** sustituir Impact por una fuente libre (obstáculo 7).
+- **Licencia del propio proyecto:** conviene elegirla antes de publicar el primer .exe, porque condiciona
+  cómo se puede combinar con FFmpeg y el resto de dependencias.
 
 ---
 
-## 6. Documentación: README vs guía
+## 6. Documentación
 
-### Situación
+Resuelta el 12/11 con la **opción A** (reparto por función). Estado actual:
 
-Cuatro documentos hablan de lo mismo y se contradicen:
-
-| Tema | `README.md` | `GUIA_DE_USO.md` | `data/README.md` | `data/stories/README.md` |
-|---|---|---|---|---|
-| Qué hace el programa | sí | sí | | |
-| Instalación | sí | sí | | |
-| Formato de historias | sí | sí | | sí |
-| Configuración | parcial | sí | | |
-| Subida a YouTube | parcial | sí | sí | |
-| Estructura de archivos | sí | sí | | |
-| Problemas | | sí | | |
-
-### Lo que hoy es falso en `GUIA_DE_USO.md`
-
-- El troceado en partes fijas de ~55 s (ahora corta por frases y respeta `PART_MAX_SECONDS`).
-- `HOURS_INTERVAL` "en el propio archivo": ahora es `SCHEDULER_HOURS` en el `.env`.
-- El programador "ejecuta un ciclo inmediatamente": ahora respeta la última ejecución.
-- Whisper "usa PyTorch": ahora prefiere `faster-whisper`.
-- La lista de módulos no incluye `transcriber.py`, `splitting.py`, `text_utils.py` ni `notifier.py`.
-- El `.env` no menciona `PART_MAX_SECONDS`, `SHOW_PART_LABEL`, `SCHEDULER_HOURS`,
-  `SCHEDULER_TIMEOUT_HOURS` ni `NOTIFY_WEBHOOK_URL`.
-- La regla del título (primera línea de más de 150 caracteres) y los emojis.
-
-### Opciones
-
-- **A. Repartir por función (recomendada).** `README.md` corto (qué es, inicio rápido, enlaces),
-  `GUIA_DE_USO.md` como único manual de uso y `docs/DESARROLLO.md` con estructura, decisiones, tests y
-  build del .exe. Los README de `data/` se reducen a unas líneas con enlace.
-- **B. Un solo `README.md` con índice.** Lo más simple, pero se vuelve largo y no se puede entregar solo
-  el manual con el .exe.
-- **C. Carpeta `docs/` con un archivo por tema** (instalación, configuración, YouTube, programador,
-  problemas, desarrollo) y el README como índice. Escala mejor, con más archivos.
-- **D. Complemento a cualquiera.** La referencia de configuración vive solo en `.env.example` y la app
-  tiene un menú Ayuda que abre la guía (el README del repositorio no viaja con un .exe).
-
-### Plan con la opción A
-
-| Contenido | Destino |
+| Contenido | Dónde vive |
 |---|---|
-| Qué es + inicio rápido | `README.md` (unas 40–60 líneas) |
-| Instalación y requisitos | `GUIA_DE_USO.md` |
-| Preparar historias | `GUIA_DE_USO.md` (los README de `data/` apuntan allí) |
-| Configuración (`.env`) | `GUIA_DE_USO.md` y `.env.example` |
-| YouTube | `GUIA_DE_USO.md` (una sola sección) |
-| Programador | `GUIA_DE_USO.md` |
-| Solución de problemas | `GUIA_DE_USO.md` |
-| Estructura, decisiones, tests, build | `docs/DESARROLLO.md` |
-| Hoja de ruta | `ROADMAP.md` |
+| Qué es + inicio rápido + avisos | `README.md` (corto) |
+| Instalación, requisitos, entradas, configuración, ejecución, programador, YouTube, archivos de estado y problemas | `GUIA_DE_USO.md` (manual único) |
+| Estructura, módulos, decisiones de diseño, algoritmo de troceado, tests y limitaciones | `docs/DESARROLLO.md` |
+| Estado y próximos pasos | `ROADMAP.md` |
+| Referencia de variables del `.env` | `GUIA_DE_USO.md` (sección 5) y comentarios de `.env.example` |
+| Carpeta `data/` y carpeta de historias | `data/README.md` y `data/stories/README.md`, de pocas líneas y con enlace a la guía |
 
-**Regla:** cada dato en un solo sitio y los demás lo enlazan.
+Comprobado el 12/11:
+
+- La guía describe el troceado actual, `SCHEDULER_HOURS`, el comportamiento del programador,
+  `faster-whisper`, la regla del título y los emojis, y todas las variables del `.env`.
+- Los README de `data/` **sí se versionan**: `.gitignore` excluye el contenido de `data/` pero deja pasar
+  esos dos archivos.
+- `.env.example` remitía a `data/README.md` para YouTube; ahora remite directamente a la guía (sección 8).
+
+**Regla de mantenimiento:** cada dato vive en un solo sitio y los demás lo enlazan. Cuando cambie el
+comportamiento (una variable nueva, otro valor por defecto), se actualizan `.env.example`, la tabla de
+la sección 5 de la guía y, si afecta al diseño, `docs/DESARROLLO.md`.
+
+**Pendiente de documentar** (cuando existan): el .exe y su instalador (Fase C) y la licencia elegida.
 
 ---
 
-## 7. Decisiones abiertas
+## 7. Decisiones tomadas
 
-1. **¿Solo para ti o para repartir el .exe?**  Define si merece la Fase A–D o basta un acceso directo. El .exe seria para mi y mis amigos tambien lo estoy subiendo a git hub de forma publica y me gustaria que la gente que encuentre mi git hub lo pudiera descargar y usar
-2. **¿Partes de ~55 s o hasta 3 minutos?** Decisión de contenido (P4). Dependiendo del numero de caracteres es de un tiempo o otro la cosa es que si se hace un video de un 89 segundos se suba el video tal cual y si no se parta el video en varias partes de MINIMO 45 segundos
-3. **¿Programador en ventana o tarea de Windows?** (sección 2, punto 4). Me gustaria que tuviese las dos opciones
-4. **¿YouTube o solo local por ahora?** Condiciona la cuota y la privacidad (P5). por ahora solo local
-5. **¿Opción A, B o C para la documentación?** (sección 6). Opcion A
-6. **¿Mantener el motor antiguo (MoviePy) durante la transición del render?** SI
+| # | Decisión | Consecuencia |
+|---|---|---|
+| 1 | **El .exe se reparte.** El repositorio es público y cualquiera que lo encuentre debe poder descargarlo y usarlo | Se aplican las fases A–D de la sección 5, hay que resolver la licencia, la fuente y FFmpeg, y publicar en GitHub Releases |
+| 2 | **Duración:** un vídeo de 89 s se sube entero; si no cabe, se parte en partes de **mínimo 45 s**. Depende del número de caracteres de la historia | Ya es la configuración por defecto (90/45/90). Falta probar partes más largas en YouTube (P4) |
+| 3 | **El programador tendrá las dos opciones:** ventana abierta y tarea de Windows | Ya existen las dos (`run_scheduler.py` y `instalar_tarea_programada.ps1`); la guía las documenta. Con el .exe, la tarea apuntará al ejecutable (C2) |
+| 4 | **Por ahora solo publicación local** | `PUBLISH_PLATFORM=local` es el valor por defecto y P5 queda aparcado |
+| 5 | **Documentación: opción A** | Hecho (sección 6) |
+| 6 | **Conservar el motor antiguo (MoviePy)** durante la transición del render | `RENDER_ENGINE=moviepy\|ffmpeg` en P3c |
+
+### Abiertas
+
+- **¿Qué licencia tendrá el proyecto?** (MIT, Apache 2.0, GPL...). Sin licencia, el código es público pero
+  nadie tiene permiso para reutilizarlo ni redistribuirlo. Si se reparte FFmpeg con x264 dentro del .exe,
+  la GPL de FFmpeg condiciona qué licencias son cómodas de combinar: conviene decidirlo antes de la Fase B.
 
 ## Orden sugerido
 
-1. Sección 2 (instalar bien `faster-whisper`, mirar un vídeo, commit, elegir programador).
-2. P1 documentación + P7 pequeños arreglos.
-3. P2 candado de pipeline.
-4. P3a/P3b ganancias rápidas de render, luego P3c si sigue siendo lento.
-5. P6 limpieza y P5 si vas a usar YouTube.
-6. Fase A del .exe (preparar el código), y las fases B–D solo si decides repartirlo.
+1. Sección 2: ejecutar los tests, commit, comprobar el repositorio antes de hacerlo público y elegir
+   licencia.
+2. P2 candado de pipeline.
+3. P3a/P3b ganancias rápidas de render, luego P3c si sigue siendo lento.
+4. P6 limpieza automática.
+5. Fase A del .exe (preparar el código), después B–D.
+6. P5 (YouTube) cuando decidas publicar fuera de local.

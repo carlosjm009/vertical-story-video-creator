@@ -1,4 +1,4 @@
-# instalar_tarea_programada.ps1
+﻿# instalar_tarea_programada.ps1
 # Registra una tarea del Programador de tareas de Windows que ejecuta el bot sin
 # ventana y sobrevive a reinicios (no hace falta dejar ninguna consola abierta).
 #

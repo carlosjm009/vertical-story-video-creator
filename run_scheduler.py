@@ -61,7 +61,8 @@ def _relaunch_with_project_python() -> None:
     sys.exit(completed.returncode)
 
 
-_relaunch_with_project_python()
+if __name__ == "__main__":  # al importarlo (por ejemplo desde los tests) no se relanza nada
+    _relaunch_with_project_python()
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from config import DATA_DIR, LOG_DIR, STATUS_FILE, STORIES_DIR  # noqa: E402  (carga también el .env)

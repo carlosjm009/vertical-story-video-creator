@@ -125,10 +125,20 @@ Los finales de frase salen de `sentence_end_times`: palabras de la transcripció
 .\.venv\Scripts\python.exe -m unittest discover -s tests -t .
 ```
 
-Cubren `text_utils` y `splitting`. **No** cubren el montaje de vídeo, la voz, las descargas, la
-publicación ni el programador (necesitan ffmpeg, red o procesos). Los siguientes tests con más
-retorno son los de `story_loader` y `_is_due` / `check_and_run` del programador (ver el
-[ROADMAP](../ROADMAP.md)).
+Siempre con el Python del entorno virtual: `config.py` necesita `python-dotenv`.
+
+| Archivo | Qué cubre |
+|---|---|
+| `test_text_utils.py` | Título/cuerpo, emojis y título a partir del nombre de archivo |
+| `test_splitting.py` | Reparto en partes y cortes en final de frase |
+| `test_story_loader.py` | Elegir la siguiente historia, título generado, codificaciones, archivado sin sobrescribir e historial |
+| `test_scheduler.py` | `_is_due`, `_next_run_text` y `check_and_run` (con el pipeline, los avisos y el estado simulados) |
+| `test_config.py` | `validate_backend_settings`, lectura de variables y `save_env_config` (sobre un directorio temporal) |
+
+Todos trabajan sobre carpetas temporales o con las funciones externas simuladas: no tocan `data/`,
+el `.env` real ni lanzan procesos. **No** cubren el montaje de vídeo, la voz, las descargas ni la
+publicación (necesitan ffmpeg o red), ni el arranque real del programador (`main`, el bloqueo y
+`run_bot`).
 
 ## Limitaciones conocidas
 
