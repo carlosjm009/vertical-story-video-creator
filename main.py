@@ -3,7 +3,9 @@ main.py
 Orquestador del pipeline: historia -> gameplay -> voz -> fondo -> montaje -> publicación.
 
 Código de salida: 0 si el pipeline terminó bien, 1 si falló en cualquier fase
-(así run_scheduler.py y la GUI pueden saber de verdad si el ciclo salió bien).
+(así run_scheduler.py y la GUI pueden saber de verdad si el ciclo salió bien) y 3
+(EXIT_BUSY) si no se inició porque ya hay otra ejecución en curso: solo puede haber una a
+la vez, venga de la GUI, de run.py o del programador (ver modules/pipeline_lock.py).
 """
 
 import json
@@ -30,6 +32,7 @@ if not hasattr(PIL.Image, "ANTIALIAS"):
 
 from config import (
     LOG_DIR,
+    PIPELINE_LOCK_FILE,
     PUBLISH_PLATFORM,
     STATUS_FILE,
     STORIES_DIR,
@@ -56,6 +59,7 @@ from modules.tts import text_to_speech
 from modules.video_editor import create_final_video, get_next_background_segment, commit_background_progress
 from modules.downloader import ensure_gameplay_exists
 from modules.publisher import publish_video, fit_youtube_title, PublishResult
+from modules.pipeline_lock import EXIT_BUSY, PipelineLock, describe_holder
 
 
 def update_run_status(status: str, stage: str, message: str, progress: float | None = None) -> None:
@@ -275,7 +279,7 @@ def run_pipeline() -> bool:
     return True
 
 
-def main() -> bool:
+def _run_guarded() -> bool:
     """Ejecuta el pipeline y garantiza que run_status.json nunca se queda en 'running'."""
     try:
         return run_pipeline()
@@ -289,5 +293,34 @@ def main() -> bool:
         return False
 
 
+def main() -> int:
+    """
+    Toma el candado del pipeline (solo puede haber una ejecución a la vez) y lo ejecuta.
+
+    Devuelve el código de salida: 0 si salió bien, 1 si falló y EXIT_BUSY (3) si no se inició
+    porque ya hay otra ejecución en curso. En ese último caso NO se toca run_status.json: pertenece
+    a la ejecución que sí está en marcha.
+    """
+    lock = PipelineLock(PIPELINE_LOCK_FILE)
+    try:
+        acquired = lock.acquire()
+    except OSError as e:
+        # Un candado que no se puede crear no debe impedir trabajar: se avisa y se sigue sin él.
+        logger.warning(f"⚠️ No se pudo crear el candado {PIPELINE_LOCK_FILE} ({e}). Se continúa sin él.")
+        return 0 if _run_guarded() else 1
+
+    if not acquired:
+        logger.warning(
+            f"⏸️ {describe_holder(PIPELINE_LOCK_FILE)} No se inicia otra ejecución: "
+            "espera a que termine e inténtalo de nuevo."
+        )
+        return EXIT_BUSY
+
+    try:
+        return 0 if _run_guarded() else 1
+    finally:
+        lock.release()
+
+
 if __name__ == "__main__":
-    sys.exit(0 if main() else 1)
+    sys.exit(main())

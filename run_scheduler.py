@@ -21,6 +21,8 @@ Qué hace de más respecto a un simple "dormir 8 horas":
   - Avisa (notificación de Windows y, si lo configuras, webhook) cuando falla, se queda
     sin tiempo o se acaban las historias. Ver modules/notifier.py.
   - Evita que haya dos programadores a la vez (data/scheduler.lock).
+  - Si otra ejecución del pipeline (la interfaz gráfica, run.py...) tiene el candado
+    data/pipeline.lock, espera a que termine: no lo cuenta como fallo ni avisa.
   - Escribe su propio log en logs/scheduler.log.
 
 Variables opcionales del .env: SCHEDULER_HOURS, SCHEDULER_TIMEOUT_HOURS, NOTIFY_WEBHOOK_URL.
@@ -65,8 +67,9 @@ if __name__ == "__main__":  # al importarlo (por ejemplo desde los tests) no se 
     _relaunch_with_project_python()
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from config import DATA_DIR, LOG_DIR, STATUS_FILE, STORIES_DIR  # noqa: E402  (carga también el .env)
+from config import DATA_DIR, LOG_DIR, PIPELINE_LOCK_FILE, STATUS_FILE, STORIES_DIR  # noqa: E402  (carga también el .env)
 from modules.notifier import notify  # noqa: E402
+from modules.pipeline_lock import EXIT_BUSY, describe_holder, is_busy  # noqa: E402
 
 
 def _env_float(name: str, default: float) -> float:
@@ -87,6 +90,8 @@ LOCK_FILE = DATA_DIR / "scheduler.lock"
 LOG_FILE = LOG_DIR / "scheduler.log"
 
 logger = logging.getLogger("scheduler")
+
+_busy_logged = False  # para avisar una sola vez (y no cada 30 s) de que el pipeline está ocupado
 
 
 # ============================================================
@@ -248,6 +253,8 @@ def run_bot() -> tuple[str, str]:
 
     if code == 0:
         return "ok", "Vídeo generado correctamente."
+    if code == EXIT_BUSY:
+        return "busy", "Otra ejecución del pipeline tomó el candado antes."
     return "failed", _last_status_message() or f"main.py terminó con código {code}."
 
 
@@ -276,11 +283,22 @@ def check_and_run(state: dict, interval_hours: float, force: bool = False) -> st
     """
     Si toca (o `force`), lanza el pipeline y actualiza el estado.
 
-    Devuelve "not_due", "no_stories", "ok", "failed" o "timeout".
+    Devuelve "not_due", "busy", "no_stories", "ok", "failed" o "timeout".
+    "busy" significa que otra ejecución del pipeline tiene el candado: no se cuenta como
+    ejecución ni como fallo, y se volverá a intentar en la siguiente comprobación.
     """
+    global _busy_logged
+
     now = datetime.now()
     if not force and not _is_due(state, interval_hours, now):
         return "not_due"
+
+    if is_busy(PIPELINE_LOCK_FILE):
+        if not _busy_logged:
+            logger.info(f"⏳ Toca ejecutar, pero {describe_holder(PIPELINE_LOCK_FILE)} Se reintentará en cuanto termine.")
+            _busy_logged = True
+        return "busy"
+    _busy_logged = False
 
     if _pending_stories() == 0:
         if not state.get("no_stories_notified"):
@@ -290,12 +308,26 @@ def check_and_run(state: dict, interval_hours: float, force: bool = False) -> st
             _save_state(state)
         return "no_stories"
 
+    previous = {key: state.get(key) for key in ("last_run_at", "last_status")}
     state["no_stories_notified"] = False
     state["last_run_at"] = now.isoformat(timespec="seconds")
     state["last_status"] = "running"
     _save_state(state)
 
     result, detail = run_bot()
+
+    if result == "busy":
+        # Otro proceso se quedó con el candado justo entre la comprobación y el arranque:
+        # este ciclo no cuenta, así que se deja el estado como estaba.
+        for key, value in previous.items():
+            if value is None:
+                state.pop(key, None)
+            else:
+                state[key] = value
+        _save_state(state)
+        logger.info(f"⏳ {detail} Se reintentará en la siguiente comprobación.")
+        return "busy"
+
     state["last_status"] = result
     state["last_message"] = detail
     state["last_finished_at"] = datetime.now().isoformat(timespec="seconds")
@@ -360,8 +392,8 @@ def main() -> int:
         logger.info("=" * 60)
 
         while True:
-            check_and_run(state, args.hours, force)
-            force = False
+            if check_and_run(state, args.hours, force) != "busy":
+                force = False  # si estaba ocupado, `--now` sigue pendiente
             _touch_lock()
             time.sleep(POLL_SECONDS)
     except KeyboardInterrupt:

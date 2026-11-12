@@ -35,6 +35,7 @@ STORY_HISTORY_FILE = DATA_DIR / "story_history.json"
 PROGRESS_FILE = DATA_DIR / "video_progress.json"
 STATUS_FILE = DATA_DIR / "run_status.json"
 PUBLICATION_LOG_FILE = DATA_DIR / "published_videos.json"
+PIPELINE_LOCK_FILE = DATA_DIR / "pipeline.lock"   # Candado: solo una ejecución del pipeline a la vez
 
 # Descarga de gameplays
 CHANNELS_FILE = DATA_DIR / "channels.txt"

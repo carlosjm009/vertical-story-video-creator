@@ -24,6 +24,7 @@ from config import (
     GAMEPLAY_DIR,
     LOG_DIR,
     OUTPUT_DIR,
+    PIPELINE_LOCK_FILE,
     PUBLISH_PLATFORM,
     STATUS_FILE,
     STORIES_DIR,
@@ -36,6 +37,7 @@ from config import (
     VIDEO_TITLE_TEMPLATE,
     save_env_config,
 )
+from modules.pipeline_lock import EXIT_BUSY, describe_holder, is_busy
 from modules.story_loader import _parse_story_file
 
 # Marcas que main.py escribe en el log -> porcentaje de la barra de progreso
@@ -400,6 +402,15 @@ class RedditBotGUI:
         if self.process_running:
             return
 
+        # Solo puede haber una ejecución a la vez (programador, run.py u otra ventana incluidos)
+        if is_busy(PIPELINE_LOCK_FILE):
+            messagebox.showwarning(
+                "Ejecución en curso",
+                f"{describe_holder(PIPELINE_LOCK_FILE)}\n\n"
+                "Puede ser el programador u otra ventana. Espera a que termine e inténtalo de nuevo.",
+            )
+            return
+
         self.process_running = True
         self.cancelled = False
         self.run_btn.config(state="disabled")
@@ -450,6 +461,10 @@ class RedditBotGUI:
                 self._append_log("✅ Pipeline completado con éxito.")
                 self._set_progress(100)
                 self._set_status("Estado: Completado ✅", "green")
+            elif returncode == EXIT_BUSY:
+                # Otro proceso tomó el candado justo después de la comprobación de run_pipeline()
+                self._append_log("⏸️ No se inició: ya hay otra ejecución en curso (programador u otra ventana).")
+                self._set_status("Estado: Ocupado ⏸️", "orange")
             else:
                 self._append_log(f"❌ Pipeline terminó con código de error {returncode}. Revisa los mensajes anteriores.")
                 self._set_status("Estado: Falló ❌", "red")

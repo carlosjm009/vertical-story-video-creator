@@ -10,5 +10,5 @@ from main import main
 
 
 if __name__ == "__main__":
-    # Devuelve código de salida 1 si el pipeline falla (igual que main.py)
-    sys.exit(0 if main() else 1)
+    # Mismo código de salida que main.py: 0 si va bien, 1 si falla y 3 si ya hay otra ejecución en curso
+    sys.exit(main())

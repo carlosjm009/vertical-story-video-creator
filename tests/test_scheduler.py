@@ -61,11 +61,18 @@ class CheckAndRunTests(unittest.TestCase):
         logging.disable(logging.CRITICAL)
         self.addCleanup(logging.disable, logging.NOTSET)
 
-        # Nada de esto debe ejecutarse de verdad: ni el pipeline, ni los avisos, ni escribir el estado.
-        for name in ("_pending_stories", "run_bot", "notify", "_save_state"):
+        # Nada de esto debe ejecutarse de verdad: ni el pipeline, ni los avisos, ni escribir el estado,
+        # ni mirar el candado real de data/.
+        for name in ("_pending_stories", "run_bot", "notify", "_save_state", "is_busy", "describe_holder"):
             patcher = mock.patch.object(run_scheduler, name)
             setattr(self, name.lstrip("_"), patcher.start())
             self.addCleanup(patcher.stop)
+        self.is_busy.return_value = False  # por defecto, el candado está libre
+        self.describe_holder.return_value = "Ya hay una ejecución del pipeline en curso."
+
+        patcher = mock.patch.object(run_scheduler, "_busy_logged", False)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def test_not_due_does_nothing(self):
         state = {"last_run_at": _iso(datetime.now())}
@@ -140,6 +147,62 @@ class CheckAndRunTests(unittest.TestCase):
 
         self.assertEqual(run_scheduler.check_and_run(state, 8.0, force=True), "ok")
         self.run_bot.assert_called_once()
+
+    # --- Candado del pipeline: otra ejecución (GUI, run.py...) en curso ---
+
+    def test_busy_pipeline_waits_without_touching_the_state(self):
+        self.is_busy.return_value = True
+        state = {"last_run_at": "2026-11-11T09:57:38", "last_status": "ok"}
+        snapshot = dict(state)
+
+        self.assertEqual(run_scheduler.check_and_run(state, 8.0, force=True), "busy")
+
+        self.assertEqual(state, snapshot)
+        self.run_bot.assert_not_called()
+        self.save_state.assert_not_called()
+        self.notify.assert_not_called()
+
+    def test_the_lock_is_not_checked_when_it_is_not_due(self):
+        state = {"last_run_at": _iso(datetime.now())}
+        self.assertEqual(run_scheduler.check_and_run(state, 8.0), "not_due")
+        self.is_busy.assert_not_called()
+
+    def test_busy_notice_flag_is_set_while_busy_and_cleared_afterwards(self):
+        self.is_busy.return_value = True
+        state = {}
+        run_scheduler.check_and_run(state, 8.0)
+        run_scheduler.check_and_run(state, 8.0)
+        self.assertTrue(run_scheduler._busy_logged)
+        self.describe_holder.assert_called_once()  # el aviso se escribe una sola vez
+
+        self.is_busy.return_value = False
+        self.pending_stories.return_value = 0
+        run_scheduler.check_and_run(state, 8.0)
+        self.assertFalse(run_scheduler._busy_logged)
+
+    def test_losing_the_race_for_the_lock_restores_the_state(self):
+        self.pending_stories.return_value = 1
+        self.run_bot.return_value = ("busy", "Otra ejecución del pipeline tomó el candado antes.")
+        state = {"last_run_at": "2026-11-11T09:57:38", "last_status": "ok", "consecutive_failures": 1}
+
+        self.assertEqual(run_scheduler.check_and_run(state, 8.0, force=True), "busy")
+
+        self.assertEqual(state["last_run_at"], "2026-11-11T09:57:38")
+        self.assertEqual(state["last_status"], "ok")
+        self.assertEqual(state["consecutive_failures"], 1)
+        self.notify.assert_not_called()
+
+    def test_losing_the_race_on_the_very_first_run_leaves_no_trace_of_a_run(self):
+        self.pending_stories.return_value = 1
+        self.run_bot.return_value = ("busy", "Otra ejecución del pipeline tomó el candado antes.")
+        state = {}
+
+        self.assertEqual(run_scheduler.check_and_run(state, 8.0, force=True), "busy")
+
+        self.assertNotIn("last_run_at", state)
+        self.assertNotIn("last_status", state)
+        self.assertNotIn("consecutive_failures", state)
+        self.notify.assert_not_called()
 
 
 if __name__ == "__main__":
