@@ -1,10 +1,7 @@
 # Carpeta `data/`
 
-Aquí guarda el bot su estado: historias, memoria del gameplay, historial, estado del programador
-y credenciales de YouTube. **Todo su contenido es local y no se sube a git**, salvo este README y
-el de `stories/`.
+Aquí el bot guarda historias, estado y credenciales locales. Solo se versionan este archivo y el
+README de `stories/`; no compartas `client_secrets.json` ni `youtube_token.json`.
 
-- Qué es cada archivo: [GUIA_DE_USO.md](../GUIA_DE_USO.md#9-carpetas-y-archivos-de-estado).
-- Cómo activar la subida a YouTube: [GUIA_DE_USO.md](../GUIA_DE_USO.md#8-publicar-en-youtube).
-
-**Nunca compartas `client_secrets.json` ni `youtube_token.json`.**
+Consulta la [guía de uso](../GUIA_DE_USO.md#9-carpetas-y-archivos-de-estado) para ver qué contiene
+cada archivo y cómo configurar YouTube.

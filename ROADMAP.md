@@ -39,8 +39,15 @@
 - [x] **Pequeños arreglos (P7):** el aviso de que falta `faster-whisper` ya indica el motivo y el
   comando de instalación; el `--once` con otro ciclo en marcha ya registra un aviso informativo y sale
   con código 0; el `.ps1` se guarda con BOM UTF-8.
-- [x] **Tests nuevos escritos (P7):** 44 tests en `tests/test_story_loader.py`, `tests/test_scheduler.py`
-  y `tests/test_config.py`. **Pendiente de ejecutarlos** (sección 2).
+- [x] **Tests nuevos (P7):** 44 tests en `tests/test_story_loader.py`, `tests/test_scheduler.py` y
+  `tests/test_config.py`. Ejecutados por el usuario: todo en verde.
+- [x] **Candado a nivel de pipeline (P2), código y tests escritos:** `modules/pipeline_lock.py` (bloqueo
+  del sistema operativo sobre `data/pipeline.lock`, que Windows libera solo si el proceso muere), usado
+  por `main.py` (código de salida `3` si ya hay otra ejecución), `gui.py` (avisa y no arranca),
+  `run.py` y `run_scheduler.py` (espera sin contarlo como fallo). Añade 16 tests en
+  `tests/test_pipeline_lock.py` (incluida una prueba con un proceso real que muere sin soltar el candado)
+  y 5 en `tests/test_scheduler.py`. Tests ejecutados en verde y documentación actualizada; queda la
+  prueba manual con la GUI y el programador (sección 2).
 - [x] `run_scheduler.py` ya no se relanza con el Python del `.venv` al **importarlo** (solo al ejecutarlo
   como script), para poder probarlo sin efectos secundarios.
 
@@ -68,19 +75,23 @@
    recodificar con un filtro de vídeo. No es concluyente: hay que medir más ciclos (P3).
 2. **Los vídeos pesan mucho.** Una historia de 66 s ocupa unos 109 MB y las de 147 s unos 200 MB. A tres
    ciclos al día son unos 0,3–0,6 GB diarios (10–18 GB al mes) más los audios, y nada se borra (P6).
-3. **Sin candado a nivel de pipeline:** GUI, `run.py` y programador pueden procesar a la vez la misma
-   historia (P2).
+3. **Falta la comprobación manual de P2:** queda confirmar con la GUI y el programador que la segunda
+   ejecución se rechaza y que, al cancelar, se puede volver a iniciar sin intervención.
 
 *Resueltos el 12/11:* `faster-whisper` en el entorno equivocado, programador sin elegir, sin historias
-pendientes y etiqueta "Parte X/Y" sin comprobar a simple vista.
+pendientes, etiqueta "Parte X/Y" sin comprobar a simple vista y ejecuciones simultáneas de GUI, `run.py`
+y programador (P2, pendiente de probar a mano).
 
 ---
 
 ## 2. Siguiente paso
 
-Unos 10 minutos, sin cambios de código:
+Unos 10 minutos, sin cambios de código. Los tests y la documentación de P2 ya están validados; queda
+la comprobación manual:
 
-1. **Ejecutar la comprobación y los tests**, que incluyen los 44 nuevos (nadie los ha ejecutado aún):
+1. **Tests ejecutados:** los 16 de `tests/test_pipeline_lock.py`, los 5 nuevos de
+   `tests/test_scheduler.py` y la suite completa (91 tests) pasan. Uno de los tests arranca un proceso
+   de verdad para verificar que Windows libera el candado:
 
    ```powershell
    Set-Location D:\carlos\programar\reddit_video_bot
@@ -88,9 +99,16 @@ Unos 10 minutos, sin cambios de código:
    .\.venv\Scripts\python.exe -m unittest discover -s tests -t . -v
    ```
 
-   Si alguno falla, lo más probable es un error del propio test, no del bot: pásame la salida.
-2. **Hacer commit** de la documentación, los tests y el cambio de `run_scheduler.py`.
-3. **Antes de hacer público el repositorio**, comprobar que nunca se subieron secretos ni datos:
+2. **Probar el candado a mano** (con una historia pendiente y un gameplay disponibles):
+   1. Pulsa **Generar vídeo ahora** en la GUI.
+   2. Con el ciclo en marcha, ejecuta `.\.venv\Scripts\python.exe run.py; $LASTEXITCODE`. Debe
+      terminar enseguida con el aviso "Ya hay una ejecución del pipeline en curso" y código `3`.
+   3. Ejecuta `.\.venv\Scripts\python.exe run_scheduler.py --once --now`. En `logs/scheduler.log` debe
+      aparecer que toca ejecutar pero el pipeline está ocupado, sin avisos de fallo, y
+      `data/scheduler_state.json` no debe cambiar.
+   4. Pulsa **Cancelar** en la GUI y vuelve a generar: debe arrancar sin borrar nada a mano.
+3. **Hacer commit** de la documentación, los tests, el candado y el cambio de `run_scheduler.py`.
+4. **Antes de hacer público el repositorio**, comprobar que nunca se subieron secretos ni datos:
 
    ```powershell
    git ls-files | Select-String -Pattern '\.pdf$|^data/|^\.env$|client_secrets|youtube_token'
@@ -99,7 +117,7 @@ Unos 10 minutos, sin cambios de código:
 
    La primera orden solo debería listar `data/README.md` y `data/stories/README.md`. La segunda no
    debería devolver nada. Si devuelve commits, hay que limpiar el historial **antes** de publicar.
-4. **Elegir una licencia** (decisión abierta, sección 7). Sin ella, el repositorio público no da permiso
+5. **Elegir una licencia** (decisión abierta, sección 7). Sin ella, el repositorio público no da permiso
    a nadie para usarlo.
 
 ---
@@ -110,27 +128,35 @@ Cada punto indica por qué importa, cómo abordarlo, cuánto cuesta y cuándo se
 
 ### P1. Reorganizar la documentación — hecho
 
-Ver la [sección 6](#6-documentación). Queda solo mantener la regla de "cada dato en un solo sitio".
+Ver la [sección 6](#6-documentación). Mantén la regla de "cada dato en un solo sitio".
 
-### P2. Candado a nivel de pipeline
+### P2. Candado a nivel de pipeline — falta prueba manual
 
-- **Por qué:** hoy el bloqueo solo protege al programador contra otro programador. Si pulsas "Generar
-  vídeo" en la GUI, o lanzas `run.py`, mientras el programador está ejecutando, dos procesos podrían
-  procesar la misma historia y el mismo tramo de gameplay.
-- **Cómo:** mover el bloqueo a `main.py` (`data/pipeline.lock`) para que GUI, `run.py` y programador lo
-  respeten. Conviene un bloqueo del sistema operativo (`msvcrt.locking` en Windows, o la librería
-  `portalocker`) en lugar del criterio actual de "archivo modificado hace menos de 5 minutos": lo libera
-  Windows solo cuando el proceso muere, también al cancelar desde la GUI, y no existen bloqueos
-  "huérfanos". Si el pipeline está ocupado, la GUI debe mostrar un mensaje claro.
-- **Esfuerzo:** 1–2 horas más una prueba con la GUI y el programador a la vez.
+- **Por qué:** antes el bloqueo solo protegía al programador contra otro programador. Pulsar "Generar
+  vídeo" en la GUI, o lanzar `run.py`, con el programador ejecutando permitía que dos procesos
+  procesaran la misma historia y el mismo tramo de gameplay.
+- **Hecho:** `modules/pipeline_lock.py` con bloqueo del sistema operativo (`msvcrt.locking` en Windows,
+  `fcntl.flock` en otros sistemas) sobre `data/pipeline.lock`, sin criterio de fechas ni bloqueos
+  "huérfanos". `main.py` lo toma al empezar y sale con `EXIT_BUSY` (3) si ya está ocupado, la GUI avisa
+  antes de arrancar y el programador espera sin contarlo como fallo ni tocar su estado.
+- **Pendiente:**
+  - [x] Ejecutar los tests nuevos (sección 2, paso 1): 91 pruebas en verde.
+  - [ ] Probarlo a mano con la GUI y el programador a la vez (sección 2, paso 2).
+  - [x] Actualizar la documentación (sección 6).
+  - [ ] Opcional: `data/scheduler.lock` (un programador frente a otro) sigue usando el criterio de
+    "modificado hace menos de 5 minutos". Podría usar también `PipelineLock` y desaparecer el consejo de
+    "espera 5 minutos o borra el archivo" de la guía.
 - **Hecho cuando:** lanzar una segunda ejecución mientras hay una en curso se rechaza con un mensaje
-  claro, y tras matar el proceso se puede volver a lanzar sin borrar nada a mano.
+  claro, y tras matar el proceso se puede volver a lanzar sin borrar nada a mano. Los tests cubren el
+  segundo punto con un proceso real; falta la prueba con la GUI.
 
 ### P3. Acelerar el render
 
 El render de MoviePy compone cada fotograma 1080×1920 con cientos de clips de texto. Eso, y no Whisper,
 es lo que tarda: unos 10–14 minutos para algo más de un minuto de vídeo.
 
+- **Estado: sin empezar.** El troceado sigue con `-preset medium -crf 18` y el render maestro con
+  `-crf 18` y el preset por defecto de MoviePy (`medium`).
 - **P3a. Ganancia rápida (5 minutos):** pasar el preset de x264 de `medium` a `veryfast` en el render
   maestro (`preset="veryfast"` en `write_videofile`) y en el comando de troceado. Mantiene el CRF, así
   que la calidad visual es parecida y el archivo pesa algo más. Mide antes y después con el mismo vídeo.
@@ -179,7 +205,7 @@ es lo que tarda: unos 10–14 minutos para algo más de un minuto de vídeo.
   Documentado en la guía; hay que tenerlo en cuenta antes de planificar publicaciones públicas.
 - **Esfuerzo:** 1–2 horas para lo configurable. La cuota es un trámite con Google.
 
-### P6. Limpieza automática de archivos
+### P6. Limpieza automática de archivos — sin empezar (no existe `modules/cleanup.py`)
 
 - **Por qué:** `assets/audio/`, `assets/output/` y los masters huérfanos crecen sin parar (ver el
   problema 2 de la sección 1). Un `_master.mp4` a medias se queda si se cancela un render.
@@ -188,13 +214,13 @@ es lo que tarda: unos 10–14 minutos para algo más de un minuto de vídeo.
   `.env`; `0` desactiva la limpieza. Registrar lo borrado y nunca tocar historias ni `data/`.
 - **Hecho cuando:** tras varios ciclos, `assets/` deja de crecer indefinidamente.
 
-### P7. Pequeños arreglos y tests — hecho, falta ejecutar los tests
+### P7. Pequeños arreglos y tests — hecho
 
 - [x] Registrar **por qué** falta `faster-whisper` (`modules/transcriber.py`).
 - [x] En `--once`, bajar a nivel informativo el aviso de "ya hay otro programador" y salir con código 0.
 - [x] Tests para `story_loader`, para `_is_due` y `check_and_run` del programador (con el pipeline
-  simulado) y para `config` (`validate_backend_settings`, variables y `save_env_config`).
-  **Pendiente de ejecutar** (sección 2).
+  simulado) y para `config` (`validate_backend_settings`, variables y `save_env_config`). Ejecutados:
+  todo en verde.
 - [x] Guardar `instalar_tarea_programada.ps1` con BOM UTF-8 para que Windows PowerShell 5.1 muestre bien
   las tildes.
 - [x] Revisar `GUIA_DE_USO.md` (ver sección 6).
@@ -324,6 +350,26 @@ Comprobado el 12/11:
   esos dos archivos.
 - `.env.example` remitía a `data/README.md` para YouTube; ahora remite directamente a la guía (sección 8).
 
+**Documentación actualizada tras P2:**
+
+- [x] `GUIA_DE_USO.md`, sección 6 (interfaz): quitar "todavía no impide que lances un vídeo mientras el
+  programador está ejecutando uno. Evita hacer las dos cosas a la vez" y explicar que la GUI avisa y no
+  arranca si ya hay una ejecución.
+- [x] `GUIA_DE_USO.md`, sección 6 (terminal): `run.py` ahora termina también con código `3` si ya hay otra
+  ejecución en curso.
+- [x] `GUIA_DE_USO.md`, sección 6 (programador): añadir que espera a que termine otra ejecución del
+  pipeline sin avisar ni contarla como fallo, y distinguir `scheduler.lock` (un programador frente a
+  otro) de `pipeline.lock` (una ejecución a la vez, venga de donde venga).
+- [x] `GUIA_DE_USO.md`, sección 9: añadir `data/pipeline.lock` a la tabla de archivos.
+- [x] `GUIA_DE_USO.md`, sección 10: el mensaje "Ya hay una ejecución del pipeline en curso" se resuelve
+  esperando; el candado de `pipeline.lock` lo libera Windows solo y no hay que borrarlo.
+- [x] `docs/DESARROLLO.md`: añadir `pipeline_lock.py` al árbol y a la tabla de módulos, y
+  `test_pipeline_lock.py` a la tabla de tests (y los tests nuevos de `test_scheduler.py`); mencionar el
+  código de salida `3` en "Flujo del pipeline"; reescribir el punto "Bloqueo" de la sección del
+  programador; quitar de "Limitaciones conocidas" "La interfaz no usa el bloqueo del programador"; y
+  añadir el candado del sistema operativo a "Decisiones de diseño".
+- [ ] `.env.example` y `README.md` no necesitan cambios.
+
 **Regla de mantenimiento:** cada dato vive en un solo sitio y los demás lo enlazan. Cuando cambie el
 comportamiento (una variable nueva, otro valor por defecto), se actualizan `.env.example`, la tabla de
 la sección 5 de la guía y, si afecta al diseño, `docs/DESARROLLO.md`.
@@ -351,10 +397,9 @@ la sección 5 de la guía y, si afecta al diseño, `docs/DESARROLLO.md`.
 
 ## Orden sugerido
 
-1. Sección 2: ejecutar los tests, commit, comprobar el repositorio antes de hacerlo público y elegir
-   licencia.
-2. P2 candado de pipeline.
-3. P3a/P3b ganancias rápidas de render, luego P3c si sigue siendo lento.
+1. Sección 2: probar el candado a mano con la GUI y el programador, y hacer commit.
+2. Antes de hacer público el repositorio: revisar el historial de git y elegir licencia.
+3. P3a/P3b ganancias rápidas de render (cinco minutos), luego P3c si sigue siendo lento.
 4. P6 limpieza automática.
 5. Fase A del .exe (preparar el código), después B–D.
 6. P5 (YouTube) cuando decidas publicar fuera de local.

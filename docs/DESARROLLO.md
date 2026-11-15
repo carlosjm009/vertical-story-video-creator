@@ -5,8 +5,9 @@ queda por hacer, [ROADMAP.md](../ROADMAP.md).
 
 ## Flujo del pipeline
 
-`main.py` ejecuta las fases en orden y devuelve el código de salida `0` si todo fue bien y `1` si
-falló alguna (así el programador y la interfaz lo saben de verdad):
+`main.py` ejecuta las fases en orden y devuelve el código de salida `0` si todo fue bien, `1` si
+falló alguna y `3` si ya hay otra ejecución en curso (así el programador y la interfaz lo saben de
+verdad):
 
 ```
 historia (.txt) → gameplay disponible → voz (edge-tts) → tramo de fondo
@@ -44,6 +45,7 @@ reddit_video_bot/
 │   ├── splitting.py              # Decide el troceado y los cortes (lógica pura)
 │   ├── video_editor.py           # Fondo con memoria, montaje, subtítulos y troceado con ffmpeg
 │   ├── publisher.py              # Publicación local o en YouTube
+│   ├── pipeline_lock.py          # Bloqueo entre procesos para una sola ejecución de vídeo
 │   └── notifier.py               # Avisos: notificación de Windows y webhook
 ├── tests/                        # Tests unitarios (unittest)
 ├── assets/                       # Audio, gameplays y vídeos finales (no se versiona)
@@ -65,6 +67,7 @@ reddit_video_bot/
 | `video_editor.py` | Selección del tramo, render de MoviePy y troceado con ffmpeg | `moviepy`, `Pillow` |
 | `publisher.py` | `publish_video` (local o YouTube), historial de intentos | Google API (solo si se usa) |
 | `notifier.py` | `notify`: log, notificación de Windows y webhook; nunca lanza excepciones | no |
+| `pipeline_lock.py` | Bloqueo del sistema operativo sobre `data/pipeline.lock` | no |
 
 **Convención:** la lógica que se puede probar sin ffmpeg, Whisper ni red vive en módulos "puros"
 (`text_utils.py`, `splitting.py`) y tiene tests.
@@ -83,6 +86,9 @@ y `scheduler_state.json` son atómicas (archivo temporal + `os.replace`).
 - **El progreso del gameplay se confirma solo si el vídeo se genera.**
 - **Pipeline secuencial en `main.py`.** Fácil de depurar. Una cola de tareas (Celery/RQ) sería
   excesiva para este uso.
+- **Una ejecución de vídeo a la vez.** `PipelineLock` usa el bloqueo del sistema operativo sobre
+  `data/pipeline.lock`, que se libera al acabar o matar el proceso; así GUI, terminal y programador
+  no pueden procesar la misma historia ni el mismo tramo a la vez.
 - **El troceado usa ffmpeg directamente**, no MoviePy: escribir varios subclips del mismo clip padre
   en un bucle pierde el proceso interno de ffmpeg ('NoneType' object has no attribute 'stdout').
 - **Subtítulos con altura de caja fija** (`SUBTITLE_BOX_HEIGHT`): con la altura automática de
@@ -110,9 +116,11 @@ Los finales de frase salen de `sentence_end_times`: palabras de la transcripció
 
 - **Estado:** `data/scheduler_state.json` con `last_run_at`, `last_status`, `consecutive_failures` y
   `no_stories_notified` (para avisar una sola vez). Se decide si toca con `_is_due`.
-- **Bloqueo:** `data/scheduler.lock` con el PID. Se considera vivo si se modificó hace menos de 300 s
-  y el ciclo en curso lo renueva mientras espera. Limitación conocida: es un criterio por tiempo, no
-  un bloqueo del sistema operativo, y no protege frente a la GUI ni a `run.py`.
+- **Bloqueos:** `data/scheduler.lock` con el PID evita dos programadores; se considera vivo si se
+  modificó hace menos de 300 s y el ciclo en curso lo renueva mientras espera. Por separado,
+  `data/pipeline.lock` usa el bloqueo del sistema operativo y garantiza una sola ejecución de vídeo
+  entre el programador, la GUI y `run.py`. Si el pipeline está ocupado, el programador espera sin
+  contar el ciclo como fallo ni modificar su estado.
 - **Timeout:** si el pipeline supera `SCHEDULER_TIMEOUT_HOURS`, se mata con `taskkill /T /F` y se deja
   `run_status.json` en `failed` / `timeout`.
 - **Relanzado:** si no se ejecuta con el Python de `.venv`, se relanza con él para que `config.py`
@@ -132,19 +140,19 @@ Siempre con el Python del entorno virtual: `config.py` necesita `python-dotenv`.
 | `test_text_utils.py` | Título/cuerpo, emojis y título a partir del nombre de archivo |
 | `test_splitting.py` | Reparto en partes y cortes en final de frase |
 | `test_story_loader.py` | Elegir la siguiente historia, título generado, codificaciones, archivado sin sobrescribir e historial |
-| `test_scheduler.py` | `_is_due`, `_next_run_text` y `check_and_run` (con el pipeline, los avisos y el estado simulados) |
+| `test_scheduler.py` | `_is_due`, `_next_run_text` y `check_and_run` (con pipeline ocupado, avisos y estado simulados) |
 | `test_config.py` | `validate_backend_settings`, lectura de variables y `save_env_config` (sobre un directorio temporal) |
+| `test_pipeline_lock.py` | Exclusión entre procesos, información del dueño y liberación automática al morir el proceso que tenía el candado |
 
-Todos trabajan sobre carpetas temporales o con las funciones externas simuladas: no tocan `data/`,
-el `.env` real ni lanzan procesos. **No** cubren el montaje de vídeo, la voz, las descargas ni la
-publicación (necesitan ffmpeg o red), ni el arranque real del programador (`main`, el bloqueo y
-`run_bot`).
+Todos trabajan sobre carpetas temporales o con las funciones externas simuladas: no tocan `data/`
+ni el `.env` real. `test_pipeline_lock.py` lanza un proceso temporal para comprobar que el sistema
+libera el candado al terminar. **No** cubren el montaje de vídeo, la voz, las descargas ni la
+publicación (necesitan ffmpeg o red), ni un ciclo completo del programador.
 
 ## Limitaciones conocidas
 
 - Solo Windows (`os.startfile`, `taskkill`, notificaciones de PowerShell, rutas de fuentes).
 - El render con MoviePy es lento (10-14 min para ~1 minuto de vídeo en CPU).
-- La interfaz no usa el bloqueo del programador.
 - `edge-tts` usa un servicio no oficial y puede fallar o cambiar.
 - La subida a YouTube fija la privacidad en `unlisted`.
 

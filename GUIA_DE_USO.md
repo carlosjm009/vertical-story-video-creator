@@ -206,8 +206,8 @@ La interfaz tiene cuatro pestañas:
   cancelarlo (se detiene también FFmpeg).
 - **Archivos**: abre las carpetas principales del proyecto.
 
-La interfaz **no** inicia el programador, y todavía no impide que lances un vídeo mientras el
-programador está ejecutando uno. Evita hacer las dos cosas a la vez.
+La interfaz **no** inicia el programador. Si ya hay un vídeo en proceso (desde otra ventana, la
+terminal o el programador), muestra un aviso y no inicia un segundo; tendrás que esperar a que termine.
 
 ### Desde la terminal
 
@@ -215,7 +215,8 @@ programador está ejecutando uno. Evita hacer las dos cosas a la vez.
 .\.venv\Scripts\python.exe run.py
 ```
 
-Termina con código de salida `0` si todo fue bien y `1` si falló en cualquier fase.
+Termina con código de salida `0` si todo fue bien, `1` si falló en cualquier fase y `3` si no se
+inició porque ya hay otro vídeo en proceso.
 
 ### Programador automático
 
@@ -252,9 +253,11 @@ aunque no haya pasado el intervalo) y `--hours N`.
   alguna. También avisa cuando procesa la última.
 - Si una ejecución supera `SCHEDULER_TIMEOUT_HOURS`, la detiene con todos sus procesos (FFmpeg
   incluido).
-- Un bloqueo (`data/scheduler.lock`) evita que haya dos programadores a la vez. Con la tarea de
-  Windows, si un ciclo largo sigue en marcha, las comprobaciones siguientes lo detectan y no hacen
-  nada.
+- `data/scheduler.lock` evita que haya dos programadores a la vez. Además,
+  `data/pipeline.lock` garantiza que solo haya un vídeo en proceso, venga de donde venga. Si la GUI
+  o la terminal ya están trabajando, el programador espera a que terminen sin avisar ni contarlo como
+  un fallo. Con la tarea de Windows, si un ciclo largo sigue en marcha, las comprobaciones siguientes
+  lo detectan y no hacen nada.
 - Su registro está en `logs/scheduler.log`; el del pipeline, en `logs/bot_AAAAMMDD.log`.
 
 **Avisos:** cuando un ciclo falla, se agota el tiempo o se acaban las historias, se muestra una
@@ -332,7 +335,8 @@ Qué esperar:
 | `data/downloaded_archive.txt` | IDs de vídeos ya descargados con `yt-dlp` |
 | `data/run_status.json` | Estado de la última ejecución |
 | `data/scheduler_state.json` | Última ejecución del programador y aviso de "sin historias" |
-| `data/scheduler.lock` | Bloqueo del programador (se borra solo) |
+| `data/scheduler.lock` | Bloqueo entre programadores (se borra solo) |
+| `data/pipeline.lock` | Bloqueo entre ejecuciones de vídeo; el sistema operativo lo libera al terminar el proceso |
 | `logs/` | Un log por día del pipeline y `scheduler.log` |
 
 Haz una copia de seguridad antes de editar a mano los archivos JSON. `video_progress.json` es el que
@@ -376,8 +380,11 @@ Los archivos de `assets/` y `logs/` no se borran solos: revísalos de vez en cua
   log y cierra el archivo si lo tienes abierto.
 - **El programador no hace nada**: mira `logs/scheduler.log`. Lo más habitual es que no queden
   historias pendientes (avisa una vez) o que aún no haya pasado el intervalo.
-- **`Ya hay una ejecución en curso` / `Ya hay otro programador en marcha`**: hay otro programador o
-  un ciclo en marcha. Si crees que es un error y no hay nada ejecutándose, espera 5 minutos o borra
+- **`Ya hay una ejecución del pipeline en curso`**: espera a que termine el otro vídeo. No borres
+  `data/pipeline.lock`: el sistema operativo libera su bloqueo al acabar el proceso, incluso si se
+  cancela o falla.
+- **`Ya hay otro programador en marcha`**: hay otra ventana del programador o una tarea de Windows
+  activa. Si crees que es un error y no hay nada ejecutándose, espera 5 minutos o borra
   `data/scheduler.lock`.
 - **PowerShell no deja ejecutar `instalar_tarea_programada.ps1`**: usa el comando con
   `-ExecutionPolicy Bypass` de la [sección 6](#6-ejecutar-la-aplicación).
