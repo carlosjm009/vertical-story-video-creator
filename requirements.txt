@@ -15,6 +15,10 @@ Pillow>=10.0.0
 # faster-whisper es más rápido y no necesita PyTorch. Si no está instalado, el bot
 # usa openai-whisper (descomenta las dos líneas siguientes para esa alternativa).
 faster-whisper>=1.0.0
+# faster-whisper 1.2.1 llama a av.open(..., metadata_errors=...), argumento que PyAV 19.x ya no
+# acepta (TypeError al transcribir). Con av 15.1.0 funciona. Quita el límite cuando una versión
+# nueva de faster-whisper lo corrija.
+av<16
 # openai-whisper
 # torch
 

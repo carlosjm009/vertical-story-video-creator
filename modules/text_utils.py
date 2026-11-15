@@ -3,7 +3,7 @@ modules/text_utils.py
 Utilidades de texto "puras" (sin dependencias pesadas, fáciles de probar):
 
 - split_title_and_body(): separa título y cuerpo de un .txt de historia.
-- clean_text_for_tts(): quita emojis y símbolos que la voz lee mal.
+- clean_text_for_tts(): quita emojis, marcas de Markdown y símbolos que la voz lee mal.
 """
 
 import re
@@ -34,15 +34,40 @@ _SPACE_AROUND_NEWLINE_RE = re.compile(r" *\n *")
 _SPACE_BEFORE_PUNCT_RE = re.compile(r"[ \t]+([,.;:!?…])")
 _MANY_NEWLINES_RE = re.compile(r"\n{3,}")
 
+# Marcas de Markdown que la voz no debe leer ("- **Parte 2:** ...", "## Título", enlaces...).
+# Las de énfasis solo se quitan cuando envuelven texto, para respetar asteriscos sueltos
+# como en "f*ck" o "s*it".
+_MD_RULE_RE = re.compile(r"^[ \t]*([-*_])(?:[ \t]*\1){2,}[ \t]*$", re.MULTILINE)
+_MD_HEADING_RE = re.compile(r"^[ \t]*#{1,6}[ \t]+", re.MULTILINE)
+_MD_QUOTE_RE = re.compile(r"^[ \t]*>[ \t]?", re.MULTILINE)
+_MD_BULLET_RE = re.compile(r"^[ \t]*[-*+•][ \t]+", re.MULTILINE)
+_MD_LINK_RE = re.compile(r"\[([^\]]+)\]\([^)\s]*\)")
+_MD_EMPHASIS_RE = re.compile(r"(?<!\w)(\*{1,3}|_{2,3})(?=\S)(.+?)(?<=\S)\1(?!\w)")
+_MD_CODE_RE = re.compile(r"`+")
+
+
+def _strip_markdown(text: str) -> str:
+    """Quita las marcas de Markdown más comunes y deja solo el texto."""
+    text = _MD_RULE_RE.sub("", text)
+    text = _MD_HEADING_RE.sub("", text)
+    text = _MD_QUOTE_RE.sub("", text)
+    text = _MD_BULLET_RE.sub("", text)
+    text = _MD_LINK_RE.sub(r"\1", text)
+    for _ in range(2):  # la segunda pasada resuelve una cursiva dentro de una negrita
+        text = _MD_EMPHASIS_RE.sub(r"\2", text)
+    return _MD_CODE_RE.sub("", text)
+
 
 def clean_text_for_tts(text: str) -> str:
     """
-    Devuelve `text` sin emojis ni símbolos decorativos, listo para el motor de voz.
+    Devuelve `text` sin emojis, marcas de Markdown ni símbolos decorativos, listo para el motor
+    de voz. "- **Parte 2:** Hola" queda como "Parte 2: Hola".
 
     Los emojis se sustituyen por un espacio y luego se normalizan los espacios,
     de modo que "Ja, ja, ja. 💀" queda como "Ja, ja, ja." y "Hola 😀, qué tal"
     como "Hola, qué tal".
     """
+    text = _strip_markdown(text)
     text = _EMOJI_RE.sub(" ", text)
     text = text.replace(" ", " ")
     text = _SPACES_RE.sub(" ", text)

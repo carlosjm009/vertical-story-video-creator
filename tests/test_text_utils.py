@@ -28,6 +28,38 @@ class CleanTextForTtsTests(unittest.TestCase):
     def test_only_emojis_gives_empty_string(self):
         self.assertEqual(clean_text_for_tts("💀💀 😀"), "")
 
+    def test_removes_bullet_and_bold_from_a_part_title(self):
+        self.assertEqual(
+            clean_text_for_tts("- **Parte 2:** Me trataron como a una inútil"),
+            "Parte 2: Me trataron como a una inútil",
+        )
+
+    def test_removes_heading_marks(self):
+        self.assertEqual(clean_text_for_tts("# Mi título\nTexto"), "Mi título\nTexto")
+
+    def test_removes_bold_and_italic(self):
+        self.assertEqual(clean_text_for_tts("Dijo *nunca* más"), "Dijo nunca más")
+        self.assertEqual(clean_text_for_tts("Dijo **nunca** y *jamás* más"), "Dijo nunca y jamás más")
+
+    def test_italic_inside_bold(self):
+        self.assertEqual(clean_text_for_tts("**negrita *cursiva* fin**"), "negrita cursiva fin")
+
+    def test_keeps_only_the_text_of_a_link(self):
+        self.assertEqual(clean_text_for_tts("Mira [esto](https://x.com/a) ya"), "Mira esto ya")
+
+    def test_removes_quote_and_list_markers(self):
+        self.assertEqual(clean_text_for_tts("> cita\n* uno\n+ dos"), "cita\nuno\ndos")
+
+    def test_removes_horizontal_rules(self):
+        self.assertEqual(clean_text_for_tts("uno\n---\ndos"), "uno\n\ndos")
+
+    def test_removes_backticks(self):
+        self.assertEqual(clean_text_for_tts("usa `código` aquí"), "usa código aquí")
+
+    def test_keeps_censoring_asterisks(self):
+        text = "qué f*ck y s*it pasa"
+        self.assertEqual(clean_text_for_tts(text), text)
+
 
 class SplitTitleAndBodyTests(unittest.TestCase):
     def test_title_then_blank_line_then_body(self):

@@ -38,7 +38,7 @@ reddit_video_bot/
 ├── docs/DESARROLLO.md            # Este documento
 ├── modules/
 │   ├── story_loader.py           # Lee historias .txt y las archiva al terminar
-│   ├── text_utils.py             # Título/cuerpo y limpieza de emojis (lógica pura)
+│   ├── text_utils.py             # Título/cuerpo y limpieza de emojis y Markdown (lógica pura)
 │   ├── tts.py                    # Texto a voz (edge-tts, con reintentos)
 │   ├── downloader.py             # Descarga de gameplays con yt-dlp
 │   ├── transcriber.py            # Transcripción palabra a palabra (faster-whisper / openai-whisper)
@@ -137,7 +137,7 @@ Siempre con el Python del entorno virtual: `config.py` necesita `python-dotenv`.
 
 | Archivo | Qué cubre |
 |---|---|
-| `test_text_utils.py` | Título/cuerpo, emojis y título a partir del nombre de archivo |
+| `test_text_utils.py` | Título/cuerpo, emojis, marcas de Markdown y título a partir del nombre de archivo |
 | `test_splitting.py` | Reparto en partes y cortes en final de frase |
 | `test_story_loader.py` | Elegir la siguiente historia, título generado, codificaciones, archivado sin sobrescribir e historial |
 | `test_scheduler.py` | `_is_due`, `_next_run_text` y `check_and_run` (con pipeline ocupado, avisos y estado simulados) |

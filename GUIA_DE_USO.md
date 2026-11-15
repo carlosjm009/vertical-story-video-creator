@@ -132,7 +132,8 @@ Texto completo de la historia. Puede ocupar varios párrafos.
   párrafo pegado sin título), el bot entiende que todo el archivo es el cuerpo y usa el **nombre del
   archivo** como título (`historia_01.txt` → "Historia 01"). Ese título sirve para nombrar y publicar
   el vídeo, pero **no se narra**.
-- Los **emojis y símbolos decorativos se quitan** antes de generar la voz.
+- Los **emojis, los símbolos decorativos y las marcas de Markdown se quitan** antes de generar la voz
+  (`**negrita**`, `*cursiva*`, `# títulos`, viñetas `- `, citas `>`, enlaces y líneas `---`).
 - Guarda los archivos en UTF-8. Si uno está en Windows-1252 se lee igualmente, con un aviso.
 - El **nombre del archivo decide el orden** (alfabético, sin distinguir mayúsculas). Para una historia
   en varias partes, usa `historia parte 1.txt`, `historia parte 2.txt`...

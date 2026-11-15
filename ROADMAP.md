@@ -1,7 +1,7 @@
 # Hoja de ruta — Reddit Story Video Bot
 
 > Documento vivo. Marca `[x]` cuando algo esté hecho. Las estimaciones de tiempo son
-> orientativas, no compromisos. Última revisión: 2026-11-12.
+> orientativas, no compromisos. Última revisión: 2026-11-15.
 
 Índice: [1. Estado actual](#1-estado-actual) · [2. Siguiente paso](#2-siguiente-paso) ·
 [3. Pasos priorizados](#3-pasos-priorizados) · [4. Ideas pendientes](#4-ideas-pendientes-backlog) ·
@@ -51,6 +51,52 @@
 - [x] `run_scheduler.py` ya no se relanza con el Python del `.venv` al **importarlo** (solo al ejecutarlo
   como script), para poder probarlo sin efectos secundarios.
 
+### Resuelto el 15/11: `faster-whisper` fallaba y el bot usaba `openai-whisper`
+
+- [x] **Causa:** `faster-whisper 1.2.1` llama a `av.open(..., metadata_errors="ignore")` y `av 19.0.2`
+  (PyAV) ya no acepta ese argumento (`TypeError` al decodificar el audio). El bot lo registraba como
+  "faster-whisper falló" y seguía con `openai-whisper`, así que los vídeos salían bien pero más lento.
+- [x] **Arreglo:** `pip install --only-binary=:all: "av<16"` (queda `av 15.1.0`). Comprobado con un audio
+  real: 25 segmentos transcritos sin errores. `av<16` añadido a `requirements.txt` con un comentario.
+- [ ] **Pendiente:** regenerar `requirements.lock.txt` con `pip freeze` (hoy no incluye `av` ni las
+  dependencias de `faster-whisper`, y repite `openai-whisper`) y borrar las carpetas sobrantes `~v` y
+  `~v.libs` de `.venv\Lib\site-packages\`.
+- [ ] **Pendiente (pequeño):** registrar el traceback completo cuando un transcriptor falle
+  (`exc_info=True` en `modules/transcriber.py`); sin él, este fallo costó varias pruebas diagnosticarlo.
+
+### Comprobado en los logs del 12/11 (prueba del candado, P2)
+
+Según `logs/bot_20261112.log`, `logs/scheduler.log` y `data/run_status.json` (15:56–15:57):
+
+- [x] **Segunda ejecución rechazada:** con el pipeline en marcha (PID 5740), otro intento registró
+  "Ya hay una ejecución del pipeline en curso" y no arrancó.
+- [x] **El programador espera sin contarlo como fallo:** `scheduler.log` anotó "Toca ejecutar, pero Ya hay
+  una ejecución del pipeline en curso... Se reintentará" y `scheduler_state.json` no cambió
+  (`last_run_at` sigue en 11/11 09:57, `consecutive_failures` 0).
+- [x] **Cancelar desde la GUI funciona:** `run_status.json` quedó en `cancelled` a las 15:57:35.
+- [ ] **Sin confirmar:** que tras cancelar se pueda volver a generar sin borrar nada. No hay ningún log
+  posterior al 12/11, así que falta esa última comprobación.
+- Efecto colateral visible: el ciclo cancelado dejó un MP3 huérfano en `assets/audio/` y descargó un
+  gameplay nuevo (`PjnNBrR0rr0.mp4`); la historia sigue pendiente. Es un ejemplo real de lo que P6
+  debería limpiar.
+
+### Comprobado en el ciclo del 15/11 (18:28–18:53)
+
+Según `logs/bot_20261115.log`:
+
+- [x] **Ciclo completo correcto** con una historia de 170,8 s: 2 partes de 86,0 y 84,8 s (dentro de
+  45–90 s), publicación local y historia movida a `usadas/`.
+- [x] **Respaldo de transcripción:** `faster-whisper` falló con `open() got an unexpected keyword argument
+  'metadata_errors'` (PyAV 19 incompatible) y el bot siguió con `openai-whisper` (~25 s). Solucionado
+  pasando a una versión anterior; `requirements.txt` ya recoge `av<16` (con av 15.1.0 funciona).
+  Conviene confirmar la versión instalada con `pip show av`.
+- [ ] **Por confirmar:** el ciclo de las 18:17 se corta tras empezar el audio, sin error ni resultado, y
+  el de las 18:28 arrancó sin problemas. Es un indicio de que relanzar tras cancelar funciona (último
+  punto de P2), pero el log no dice cómo acabó el primero.
+- **Defecto detectado:** la historia «Parte 2» tomó como título `- **Parte 2:** Me trataron como...`
+  (viñeta y negrita de Markdown en la primera línea del `.txt`) y se habría narrado con esos símbolos.
+  Corregido en `clean_text_for_tts` (ver P7).
+
 ### Comprobado en un ciclo real (11/11, 09:57–10:16)
 
 - El pipeline completo funcionó: historia → voz → subtítulos → troceado → publicación local → historia
@@ -73,10 +119,20 @@
 
    Puede ser carga puntual del PC (se instalaban paquetes) o el filtro de la etiqueta, que obliga a
    recodificar con un filtro de vídeo. No es concluyente: hay que medir más ciclos (P3).
+
+   **Dato del 15/11:** 170,8 s de vídeo con render maestro de 18 min 21 s (≈6,4 s de render por segundo
+   de vídeo, frente a ≈9 y ≈12,5 s en los ciclos anteriores), troceado de 5 min 20 s y ciclo completo
+   de 25 min 30 s. Por segundo de vídeo fue el más rápido, lo que apunta a que el 11/11 fue carga
+   puntual; aun así el coste total sigue alto (P3).
 2. **Los vídeos pesan mucho.** Una historia de 66 s ocupa unos 109 MB y las de 147 s unos 200 MB. A tres
    ciclos al día son unos 0,3–0,6 GB diarios (10–18 GB al mes) más los audios, y nada se borra (P6).
-3. **Falta la comprobación manual de P2:** queda confirmar con la GUI y el programador que la segunda
-   ejecución se rechaza y que, al cancelar, se puede volver a iniciar sin intervención.
+3. **Casi cerrada la comprobación manual de P2:** los logs del 12/11 confirman que la segunda ejecución
+   se rechaza y que el programador espera sin fallar. Solo falta confirmar que, tras cancelar, se puede
+   volver a iniciar sin intervención.
+
+4. **`requirements.lock.txt` desactualizado:** lista `openai-whisper` dos veces y no incluye `av`.
+   Regenerarlo con `pip freeze > requirements.lock.txt` ahora que el entorno funciona con
+   `faster-whisper` y `av<16`.
 
 *Resueltos el 12/11:* `faster-whisper` en el entorno equivocado, programador sin elegir, sin historias
 pendientes, etiqueta "Parte X/Y" sin comprobar a simple vista y ejecuciones simultáneas de GUI, `run.py`
@@ -86,8 +142,8 @@ y programador (P2, pendiente de probar a mano).
 
 ## 2. Siguiente paso
 
-Unos 10 minutos, sin cambios de código. Los tests y la documentación de P2 ya están validados; queda
-la comprobación manual:
+Unos 10 minutos, sin cambios de código. Los tests y la documentación de P2 ya están validados y los
+logs del 12/11 cubren casi toda la comprobación manual; queda lo siguiente:
 
 1. **Tests ejecutados:** los 16 de `tests/test_pipeline_lock.py`, los 5 nuevos de
    `tests/test_scheduler.py` y la suite completa (91 tests) pasan. Uno de los tests arranca un proceso
@@ -99,15 +155,14 @@ la comprobación manual:
    .\.venv\Scripts\python.exe -m unittest discover -s tests -t . -v
    ```
 
-2. **Probar el candado a mano** (con una historia pendiente y un gameplay disponibles):
-   1. Pulsa **Generar vídeo ahora** en la GUI.
-   2. Con el ciclo en marcha, ejecuta `.\.venv\Scripts\python.exe run.py; $LASTEXITCODE`. Debe
-      terminar enseguida con el aviso "Ya hay una ejecución del pipeline en curso" y código `3`.
-   3. Ejecuta `.\.venv\Scripts\python.exe run_scheduler.py --once --now`. En `logs/scheduler.log` debe
-      aparecer que toca ejecutar pero el pipeline está ocupado, sin avisos de fallo, y
-      `data/scheduler_state.json` no debe cambiar.
-   4. Pulsa **Cancelar** en la GUI y vuelve a generar: debe arrancar sin borrar nada a mano.
-3. **Hacer commit** de la documentación, los tests, el candado y el cambio de `run_scheduler.py`.
+2. **Terminar la prueba del candado** (ya hecho el 12/11: pasos 1–3 y la cancelación, ver arriba):
+   1. ~~Generar vídeo desde la GUI, con una segunda ejecución rechazada y el programador esperando.~~
+   2. Pulsa **Cancelar** en la GUI (hecho) y **vuelve a generar**: debe arrancar sin borrar nada a mano.
+      Esta es la única parte pendiente. Si además quieres cerrar el paso `run.py`, comprueba el código
+      de salida: `.\.venv\Scripts\python.exe run.py; $LASTEXITCODE` debe dar `3` con otro ciclo en marcha.
+3. **Regenerar `requirements.lock.txt`** (`.\.venv\Scripts\python.exe -m pip freeze > requirements.lock.txt`)
+   y **hacer commit** de la documentación, los tests, el candado, el cambio de `run_scheduler.py` y la
+   limpieza de Markdown. Antes, ejecuta los tests (paso 1): los de Markdown están escritos pero sin correr.
 4. **Antes de hacer público el repositorio**, comprobar que nunca se subieron secretos ni datos:
 
    ```powershell
@@ -130,7 +185,7 @@ Cada punto indica por qué importa, cómo abordarlo, cuánto cuesta y cuándo se
 
 Ver la [sección 6](#6-documentación). Mantén la regla de "cada dato en un solo sitio".
 
-### P2. Candado a nivel de pipeline — falta prueba manual
+### P2. Candado a nivel de pipeline — casi cerrado (falta confirmar el relanzado tras cancelar)
 
 - **Por qué:** antes el bloqueo solo protegía al programador contra otro programador. Pulsar "Generar
   vídeo" en la GUI, o lanzar `run.py`, con el programador ejecutando permitía que dos procesos
@@ -141,7 +196,9 @@ Ver la [sección 6](#6-documentación). Mantén la regla de "cada dato en un sol
   antes de arrancar y el programador espera sin contarlo como fallo ni tocar su estado.
 - **Pendiente:**
   - [x] Ejecutar los tests nuevos (sección 2, paso 1): 91 pruebas en verde.
-  - [ ] Probarlo a mano con la GUI y el programador a la vez (sección 2, paso 2).
+  - [x] Probarlo a mano con la GUI y el programador a la vez: rechazo de la segunda ejecución y espera
+    del programador confirmados en los logs del 12/11.
+  - [ ] Confirmar que tras **Cancelar** se puede volver a generar sin borrar nada (sección 2, paso 2).
   - [x] Actualizar la documentación (sección 6).
   - [ ] Opcional: `data/scheduler.lock` (un programador frente a otro) sigue usando el criterio de
     "modificado hace menos de 5 minutos". Podría usar también `PipelineLock` y desaparecer el consejo de
@@ -212,6 +269,8 @@ es lo que tarda: unos 10–14 minutos para algo más de un minuto de vídeo.
 - **Cómo:** `modules/cleanup.py` que, al terminar cada ciclo, borra audios de más de N días, masters
   huérfanos y, opcionalmente, vídeos ya publicados con éxito de más de N días. `CLEANUP_DAYS=14` en el
   `.env`; `0` desactiva la limpieza. Registrar lo borrado y nunca tocar historias ni `data/`.
+- **Ejemplo real (12/11):** un ciclo cancelado dejó un MP3 en `assets/audio/` sin vídeo asociado. La
+  limpieza debe contemplar también audios de ciclos cancelados o fallidos.
 - **Hecho cuando:** tras varios ciclos, `assets/` deja de crecer indefinidamente.
 
 ### P7. Pequeños arreglos y tests — hecho
@@ -224,6 +283,11 @@ es lo que tarda: unos 10–14 minutos para algo más de un minuto de vídeo.
 - [x] Guardar `instalar_tarea_programada.ps1` con BOM UTF-8 para que Windows PowerShell 5.1 muestre bien
   las tildes.
 - [x] Revisar `GUIA_DE_USO.md` (ver sección 6).
+- [x] Limpieza de Markdown en el texto narrado (`clean_text_for_tts`: títulos `#`, viñetas, `**negrita**`,
+  `*cursiva*`, enlaces, citas, líneas `---` y comillas invertidas; respeta asteriscos sueltos como
+  `f*ck`), con 9 tests nuevos en `tests/test_text_utils.py`. Escrita el 15/11; **pendiente de ejecutar
+  los tests**. Limitación: el título que se usa para el nombre del archivo y para la publicación sigue
+  siendo el texto original de la primera línea.
 
 ---
 
@@ -278,7 +342,7 @@ público y cualquiera debe poder descargarlo y usarlo), se aplican las fases A a
 | 1 | Rutas | `config.py` usa `Path(__file__).parent`; en un .exe eso apunta a una carpeta interna/temporal | Separar `RESOURCE_DIR` (solo lectura, dentro del paquete) de `APP_DIR` (datos del usuario: `.env`, `data/`, `assets/`, `logs/`) |
 | 2 | Subprocesos | La GUI y el programador lanzan `python main.py`; en un .exe no hay Python ni `main.py` | Una entrada única con subcomandos: `RedditVideoBot.exe` (GUI), `--pipeline`, `--scheduler`, y un `launcher.py` que construya el comando (`sys.executable` si está empaquetado) |
 | 3 | FFmpeg | `main.py` comprueba `ffmpeg` en el `PATH` | Incluir `ffmpeg.exe` junto al programa y resolverlo desde `config` |
-| 4 | PyTorch | `openai-whisper` arrastra varios GB | Usar solo `faster-whisper` (usa PyAV para leer audio, así que tampoco necesita ffmpeg para transcribir) |
+| 4 | PyTorch | `openai-whisper` arrastra varios GB | Usar solo `faster-whisper` (usa PyAV para leer audio, así que tampoco necesita ffmpeg para transcribir). Fijar `av<16`: con PyAV 19.x falla (ver 15/11) |
 | 5 | Modelo de Whisper | Se descarga en la primera ejecución a la caché del usuario | Incluir el modelo en el paquete o descargarlo a `APP_DIR` al primer arranque |
 | 6 | Descarga de gameplays | `yt-dlp` necesita Deno (cientos de MB) | Hacerla opcional: el usuario añade sus vídeos, o la función avisa si falta Deno |
 | 7 | Fuente | Se usa `C:\Windows\Fonts\Impact.ttf` | Impact no se puede redistribuir: incluir una fuente libre (por ejemplo Anton, licencia OFL) |
@@ -397,7 +461,7 @@ la sección 5 de la guía y, si afecta al diseño, `docs/DESARROLLO.md`.
 
 ## Orden sugerido
 
-1. Sección 2: probar el candado a mano con la GUI y el programador, y hacer commit.
+1. Sección 2: confirmar que se puede volver a generar tras cancelar (último paso de P2) y hacer commit.
 2. Antes de hacer público el repositorio: revisar el historial de git y elegir licencia.
 3. P3a/P3b ganancias rápidas de render (cinco minutos), luego P3c si sigue siendo lento.
 4. P6 limpieza automática.
