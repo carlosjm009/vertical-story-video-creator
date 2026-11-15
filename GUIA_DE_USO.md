@@ -133,7 +133,9 @@ Texto completo de la historia. Puede ocupar varios párrafos.
   archivo** como título (`historia_01.txt` → "Historia 01"). Ese título sirve para nombrar y publicar
   el vídeo, pero **no se narra**.
 - Los **emojis, los símbolos decorativos y las marcas de Markdown se quitan** antes de generar la voz
-  (`**negrita**`, `*cursiva*`, `# títulos`, viñetas `- `, citas `>`, enlaces y líneas `---`).
+  (`**negrita**`, `*cursiva*`, `# títulos`, viñetas `- `, citas `>`, enlaces y líneas `---`). El
+  título de publicación también sale sin esas marcas (`- **Parte 2:** X` → `Parte 2: X`), pero conserva
+  los emojis.
 - Guarda los archivos en UTF-8. Si uno está en Windows-1252 se lee igualmente, con un aviso.
 - El **nombre del archivo decide el orden** (alfabético, sin distinguir mayúsculas). Para una historia
   en varias partes, usa `historia parte 1.txt`, `historia parte 2.txt`...
@@ -177,6 +179,8 @@ El archivo `.env` (copia de `.env.example`) controla estas opciones. Los cambios
 | `PART_MIN_SECONDS` | `45` | Duración mínima de cada parte al dividir |
 | `PART_MAX_SECONDS` | `90` | Duración máxima de cada parte al dividir |
 | `SHOW_PART_LABEL` | `true` | Escribe "Parte X/Y" arriba de cada parte |
+| `RENDER_PRESET` | `veryfast` | Velocidad del codificador x264, de `ultrafast` a `veryslow`. Los más lentos comprimen algo mejor pero tardan mucho más |
+| `RENDER_CRF` | `18` | Calidad del vídeo, entre 14 y 30. Más alto = archivo más pequeño y algo menos de calidad (21-23 suele bastar para el móvil) |
 | `SCHEDULER_HOURS` | `8` | Horas entre ejecuciones del programador |
 | `SCHEDULER_TIMEOUT_HOURS` | `3` | Tiempo máximo de una ejecución antes de detenerla |
 | `NOTIFY_WEBHOOK_URL` | (vacío) | URL de un webhook (Discord, Slack...) para recibir los avisos |

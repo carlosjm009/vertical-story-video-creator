@@ -21,6 +21,8 @@ _VALID_SETTINGS = {
     "PART_MAX_SECONDS": 90,
     "TTS_RATE": "+0%",
     "TTS_PITCH": "+0Hz",
+    "RENDER_PRESET": "veryfast",
+    "RENDER_CRF": 18,
 }
 
 
@@ -85,6 +87,24 @@ class ValidateBackendSettingsTests(unittest.TestCase):
         self.assertHasError(self.errors(TTS_RATE="10%"), "TTS_RATE")
         self.assertHasError(self.errors(TTS_PITCH="5Hz"), "TTS_PITCH")
         self.assertEqual(self.errors(TTS_RATE="-10%", TTS_PITCH="+5Hz"), [])
+
+    def test_render_preset_must_be_a_known_x264_preset(self):
+        self.assertHasError(self.errors(RENDER_PRESET="ultrarapido"), "RENDER_PRESET")
+        for preset in ("ultrafast", "veryfast", "medium", "veryslow"):
+            with self.subTest(preset=preset):
+                self.assertEqual(self.errors(RENDER_PRESET=preset), [])
+
+    def test_render_crf_outside_the_allowed_range(self):
+        for value in (10, 13, 31, 40):
+            with self.subTest(value=value):
+                self.assertHasError(self.errors(RENDER_CRF=value), "entre 14 y 30")
+        for value in (14, 18, 23, 30):
+            with self.subTest(value=value):
+                self.assertEqual(self.errors(RENDER_CRF=value), [])
+
+    def test_render_crf_that_is_not_a_whole_number(self):
+        with mock.patch.dict(os.environ, {"RENDER_CRF": "alto"}):
+            self.assertHasError(self.errors(), "RENDER_CRF debe ser un número entero")
 
 
 class EnvHelpersTests(unittest.TestCase):

@@ -22,6 +22,8 @@ from config import (
     PART_MAX_SECONDS,
     PART_MIN_SECONDS,
     PROGRESS_FILE,
+    RENDER_CRF,
+    RENDER_PRESET,
     SHOW_PART_LABEL,
     SINGLE_VIDEO_MAX_SECONDS,
     USED_GAMEPLAY_DIR,
@@ -136,7 +138,7 @@ def _build_part_command(input_path: str, start: float, duration: float, part_pat
     if video_filter:
         cmd += ["-vf", video_filter]
     cmd += [
-        "-c:v", "libx264", "-preset", "medium", "-crf", "18",
+        "-c:v", "libx264", "-preset", RENDER_PRESET, "-crf", str(RENDER_CRF),
         "-c:a", "aac", "-b:a", "192k",
         "-pix_fmt", "yuv420p",
         "-movflags", "+faststart",
@@ -441,7 +443,7 @@ def create_final_video(audio_path: str, background_clip_path: str, start_time: f
             logger.warning("   ⚠️ La transcripción no devolvió ninguna palabra: el vídeo saldrá SIN subtítulos.")
 
         # 4. Composición y render del vídeo maestro
-        logger.info("   [4.4] Renderizando vídeo maestro...")
+        logger.info(f"   [4.4] Renderizando vídeo maestro (x264 {RENDER_PRESET}, CRF {RENDER_CRF})...")
         final_video = CompositeVideoClip([bg_clip] + text_clips)
 
         try:
@@ -454,7 +456,8 @@ def create_final_video(audio_path: str, background_clip_path: str, start_time: f
                 remove_temp=True,
                 logger=None,
                 threads=4,
-                ffmpeg_params=["-crf", "18"],  # Calidad alta (menor número = mejor; 18 es casi sin pérdida visible)
+                preset=RENDER_PRESET,
+                ffmpeg_params=["-crf", str(RENDER_CRF)],  # Menor número = mejor calidad y archivo más grande
             )
         except Exception as e:
             logger.warning(f"⚠️ Fallo al renderizar con el encoder habitual: {e}. Reintentando con mpeg4...")

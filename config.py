@@ -109,6 +109,16 @@ PART_MIN_SECONDS = _env_int("PART_MIN_SECONDS", 45)
 PART_MAX_SECONDS = _env_int("PART_MAX_SECONDS", 90)
 SHOW_PART_LABEL = _env_bool("SHOW_PART_LABEL", True)  # Escribe "Parte 1/3" en la parte superior de cada parte
 
+# --- Velocidad y calidad del render (x264) ---
+# Un preset más lento comprime algo mejor pero tarda mucho más. Un CRF más alto da archivos más
+# pequeños con algo menos de calidad (18 = casi sin pérdida visible; 23 = valor por defecto de x264).
+# Se aplican al vídeo maestro (MoviePy) y al troceado (ffmpeg).
+X264_PRESETS = (
+    "ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow",
+)
+RENDER_PRESET = _env_str("RENDER_PRESET", "veryfast").lower()
+RENDER_CRF = _env_int("RENDER_CRF", 18)
+
 # --- Backend y publicación ---
 PUBLISH_PLATFORM = _env_str("PUBLISH_PLATFORM", "local").lower()
 VIDEO_TITLE_TEMPLATE = _env_str("VIDEO_TITLE_TEMPLATE", "Historia: {title}")
@@ -146,6 +156,14 @@ def validate_backend_settings() -> list[str]:
         errors.append(
             f"PART_MIN_SECONDS ({PART_MIN_SECONDS}) no puede ser mayor que PART_MAX_SECONDS ({PART_MAX_SECONDS})."
         )
+
+    if RENDER_PRESET not in X264_PRESETS:
+        errors.append(f"RENDER_PRESET debe ser uno de {', '.join(X264_PRESETS)}, no '{RENDER_PRESET}'.")
+    raw_crf = os.getenv("RENDER_CRF")
+    if raw_crf and not raw_crf.strip().isdigit():
+        errors.append(f"RENDER_CRF debe ser un número entero, no '{raw_crf}'.")
+    elif not 14 <= RENDER_CRF <= 30:
+        errors.append(f"RENDER_CRF debe estar entre 14 y 30, no {RENDER_CRF}.")
 
     if not re.fullmatch(r"[+-]\d+%", TTS_RATE):
         errors.append(f"TTS_RATE debe tener el formato '+10%' o '-10%', no '{TTS_RATE}'.")

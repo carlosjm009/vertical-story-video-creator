@@ -89,7 +89,7 @@ Según `logs/bot_20261115.log`:
 - [x] **Respaldo de transcripción:** `faster-whisper` falló con `open() got an unexpected keyword argument
   'metadata_errors'` (PyAV 19 incompatible) y el bot siguió con `openai-whisper` (~25 s). Solucionado
   pasando a una versión anterior; `requirements.txt` ya recoge `av<16` (con av 15.1.0 funciona).
-  Conviene confirmar la versión instalada con `pip show av`.
+  Confirmado el 15/11: `av` 15.1.0 instalado (requerido por `faster-whisper`).
 - [ ] **Por confirmar:** el ciclo de las 18:17 se corta tras empezar el audio, sin error ni resultado, y
   el de las 18:28 arrancó sin problemas. Es un indicio de que relanzar tras cancelar funciona (último
   punto de P2), pero el log no dice cómo acabó el primero.
@@ -130,9 +130,9 @@ Según `logs/bot_20261115.log`:
    se rechaza y que el programador espera sin fallar. Solo falta confirmar que, tras cancelar, se puede
    volver a iniciar sin intervención.
 
-4. **`requirements.lock.txt` desactualizado:** lista `openai-whisper` dos veces y no incluye `av`.
-   Regenerarlo con `pip freeze > requirements.lock.txt` ahora que el entorno funciona con
-   `faster-whisper` y `av<16`.
+4. ~~**`requirements.lock.txt` desactualizado**~~ — **resuelto el 15/11:** regenerado con `pip freeze` desde
+   el `.venv` que ya funciona con `faster-whisper` y `av` 15.1.0 (antes listaba `openai-whisper` dos veces
+   y no incluía `av`).
 
 *Resueltos el 12/11:* `faster-whisper` en el entorno equivocado, programador sin elegir, sin historias
 pendientes, etiqueta "Parte X/Y" sin comprobar a simple vista y ejecuciones simultáneas de GUI, `run.py`
@@ -160,10 +160,10 @@ logs del 12/11 cubren casi toda la comprobación manual; queda lo siguiente:
    2. Pulsa **Cancelar** en la GUI (hecho) y **vuelve a generar**: debe arrancar sin borrar nada a mano.
       Esta es la única parte pendiente. Si además quieres cerrar el paso `run.py`, comprueba el código
       de salida: `.\.venv\Scripts\python.exe run.py; $LASTEXITCODE` debe dar `3` con otro ciclo en marcha.
-3. **Regenerar `requirements.lock.txt`** (`.\.venv\Scripts\python.exe -m pip freeze > requirements.lock.txt`)
-   y **hacer commit** de la documentación, los tests, el candado, el cambio de `run_scheduler.py` y la
-   limpieza de Markdown. Antes, ejecuta los tests (paso 1): los de Markdown están escritos pero sin correr.
-4. **Antes de hacer público el repositorio**, comprobar que nunca se subieron secretos ni datos:
+3. ~~Regenerar `requirements.lock.txt` y hacer commit~~ — **hecho el 15/11** (commit `c0964e2`, subido a
+   `origin/main`, con 7 archivos; los 21 tests de `test_text_utils` pasan).
+4. **Antes de hacer público el repositorio** (el 15/11 sigue siendo **privado**, así que no hay prisa, pero
+   esto va antes de abrirlo), comprobar que nunca se subieron secretos ni datos:
 
    ```powershell
    git ls-files | Select-String -Pattern '\.pdf$|^data/|^\.env$|client_secrets|youtube_token'
@@ -212,8 +212,13 @@ Ver la [sección 6](#6-documentación). Mantén la regla de "cada dato en un sol
 El render de MoviePy compone cada fotograma 1080×1920 con cientos de clips de texto. Eso, y no Whisper,
 es lo que tarda: unos 10–14 minutos para algo más de un minuto de vídeo.
 
-- **Estado: sin empezar.** El troceado sigue con `-preset medium -crf 18` y el render maestro con
-  `-crf 18` y el preset por defecto de MoviePy (`medium`).
+- **Estado (15/11): P3a y P3b implementados; la medición se aplaza a otro día.** `RENDER_PRESET` (por defecto `veryfast`) y
+  `RENDER_CRF` (por defecto `18`) se leen del `.env`, se validan en `config.py` y se aplican al render
+  maestro y al troceado; el log de `[4.4]` muestra los valores usados. Antes: `medium` y CRF 18 fijos.
+  **Para medir:** con la misma historia (en la GUI, *Mover a pendientes*; consume otro tramo de
+  gameplay), compara tiempo y tamaño con `RENDER_PRESET=medium` frente a `veryfast`, y luego prueba
+  `RENDER_CRF=22`. Anota los resultados en la tabla de la sección 1. Los tests nuevos de `test_config.py`
+  pasan (ejecutados el 15/11).
 - **P3a. Ganancia rápida (5 minutos):** pasar el preset de x264 de `medium` a `veryfast` en el render
   maestro (`preset="veryfast"` en `write_videofile`) y en el comando de troceado. Mantiene el CRF, así
   que la calidad visual es parecida y el archivo pesa algo más. Mide antes y después con el mismo vídeo.
@@ -285,9 +290,12 @@ es lo que tarda: unos 10–14 minutos para algo más de un minuto de vídeo.
 - [x] Revisar `GUIA_DE_USO.md` (ver sección 6).
 - [x] Limpieza de Markdown en el texto narrado (`clean_text_for_tts`: títulos `#`, viñetas, `**negrita**`,
   `*cursiva*`, enlaces, citas, líneas `---` y comillas invertidas; respeta asteriscos sueltos como
-  `f*ck`), con 9 tests nuevos en `tests/test_text_utils.py`. Escrita el 15/11; **pendiente de ejecutar
-  los tests**. Limitación: el título que se usa para el nombre del archivo y para la publicación sigue
-  siendo el texto original de la primera línea.
+  `f*ck`), con 9 tests nuevos en `tests/test_text_utils.py`. Hecha el 15/11; los 21 tests del archivo pasan
+  (ejecutados por el usuario). Además, `split_title_and_body` quita las marcas de Markdown de la primera
+  línea, así que el título de publicación sale limpio (el nombre de los archivos sale del `.txt`, no del
+  título). Cuatro tests nuevos en `SplitTitleAndBodyTests`, ejecutados el 15/11 con `test_story_loader` y
+  `test_config`: todo OK. El título de
+  publicación conserva los emojis; solo la voz los quita.
 
 ---
 
@@ -325,14 +333,14 @@ Ordenadas dentro de cada área por valor aproximado.
 **Riesgo de contenido**
 - Historias de otros y gameplay ajeno pueden chocar con las políticas de contenido reutilizado y de
   monetización de las plataformas. No es un problema técnico, pero condiciona la estrategia. Y como el
-  repositorio es público, conviene que el README siga avisando de ello.
+  repositorio será público, conviene que el README siga avisando de ello.
 
 ---
 
 ## 5. Plan para convertirlo en .exe
 
 Es viable, pero **no basta con ejecutar PyInstaller**: el código actual asume que existe Python, el
-código fuente y una carpeta de proyecto escribible. Como la decisión es **repartirlo** (el repositorio es
+código fuente y una carpeta de proyecto escribible. Como la decisión es **repartirlo** (el repositorio, hoy privado, será
 público y cualquiera debe poder descargarlo y usarlo), se aplican las fases A a D.
 
 ### Obstáculos del código actual
@@ -446,7 +454,7 @@ la sección 5 de la guía y, si afecta al diseño, `docs/DESARROLLO.md`.
 
 | # | Decisión | Consecuencia |
 |---|---|---|
-| 1 | **El .exe se reparte.** El repositorio es público y cualquiera que lo encuentre debe poder descargarlo y usarlo | Se aplican las fases A–D de la sección 5, hay que resolver la licencia, la fuente y FFmpeg, y publicar en GitHub Releases |
+| 1 | **El .exe se reparte.** El repositorio, hoy privado, se hará público y cualquiera que lo encuentre deberá poder descargarlo y usarlo | Se aplican las fases A–D de la sección 5, hay que resolver la licencia, la fuente y FFmpeg, y publicar en GitHub Releases |
 | 2 | **Duración:** un vídeo de 89 s se sube entero; si no cabe, se parte en partes de **mínimo 45 s**. Depende del número de caracteres de la historia | Ya es la configuración por defecto (90/45/90). Falta probar partes más largas en YouTube (P4) |
 | 3 | **El programador tendrá las dos opciones:** ventana abierta y tarea de Windows | Ya existen las dos (`run_scheduler.py` y `instalar_tarea_programada.ps1`); la guía las documenta. Con el .exe, la tarea apuntará al ejecutable (C2) |
 | 4 | **Por ahora solo publicación local** | `PUBLISH_PLATFORM=local` es el valor por defecto y P5 queda aparcado |
@@ -461,9 +469,10 @@ la sección 5 de la guía y, si afecta al diseño, `docs/DESARROLLO.md`.
 
 ## Orden sugerido
 
-1. Sección 2: confirmar que se puede volver a generar tras cancelar (último paso de P2) y hacer commit.
+1. Sección 2: confirmar que se puede volver a generar tras cancelar (último paso de P2).
 2. Antes de hacer público el repositorio: revisar el historial de git y elegir licencia.
-3. P3a/P3b ganancias rápidas de render (cinco minutos), luego P3c si sigue siendo lento.
+3. P3a/P3b: implementados el 15/11, **medición aplazada** (ver P3: medir
+   con `RENDER_PRESET`/`RENDER_CRF`); si sigue lento, P3c.
 4. P6 limpieza automática.
 5. Fase A del .exe (preparar el código), después B–D.
 6. P5 (YouTube) cuando decidas publicar fuera de local.

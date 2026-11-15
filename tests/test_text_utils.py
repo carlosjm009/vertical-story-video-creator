@@ -84,6 +84,24 @@ class SplitTitleAndBodyTests(unittest.TestCase):
         title, body, generated = split_title_and_body("Solo hay una línea.", "Historia 01")
         self.assertEqual((title, body, generated), ("Historia 01", "Solo hay una línea.", True))
 
+    def test_markdown_marks_are_removed_from_the_title(self):
+        title, body, generated = split_title_and_body(
+            "- **Parte 2:** Me trataron como a una inútil\n\nCuerpo aquí.", "Archivo"
+        )
+        self.assertEqual((title, body, generated), ("Parte 2: Me trataron como a una inútil", "Cuerpo aquí.", False))
+
+    def test_heading_mark_is_removed_from_the_title(self):
+        title, body, generated = split_title_and_body("# Mi título\n\nCuerpo.", "Archivo")
+        self.assertEqual((title, body, generated), ("Mi título", "Cuerpo.", False))
+
+    def test_title_that_is_only_markdown_counts_as_no_title(self):
+        title, body, generated = split_title_and_body("---\nCuerpo aquí.", "Archivo")
+        self.assertEqual((title, body, generated), ("Archivo", "---\nCuerpo aquí.", True))
+
+    def test_emojis_are_kept_in_the_title(self):
+        title, _, _ = split_title_and_body("Mi título 😀\n\nCuerpo.", "Archivo")
+        self.assertEqual(title, "Mi título 😀")
+
     def test_empty_text_raises(self):
         with self.assertRaises(ValueError):
             split_title_and_body("   \n  ", "Archivo")

@@ -58,6 +58,15 @@ def _strip_markdown(text: str) -> str:
     return _MD_CODE_RE.sub("", text)
 
 
+def clean_markdown(text: str) -> str:
+    """
+    Quita las marcas de Markdown de un texto corto (por ejemplo un título) y normaliza los
+    espacios. A diferencia de clean_text_for_tts, deja los emojis: "- **Parte 2:** Hola 😀"
+    queda como "Parte 2: Hola 😀".
+    """
+    return _SPACES_RE.sub(" ", _strip_markdown(text)).strip()
+
+
 def clean_text_for_tts(text: str) -> str:
     """
     Devuelve `text` sin emojis, marcas de Markdown ni símbolos decorativos, listo para el motor
@@ -97,13 +106,16 @@ def split_title_and_body(
       el título es `fallback_title` (título_generado=True). Ese título sirve para
       nombrar/publicar el vídeo, pero no tiene por qué narrarse.
 
+    Las marcas de Markdown de la primera línea ("# ", "- ", "**negrita**"...) se quitan del
+    título; si no queda nada, se trata como si el archivo no tuviera título.
+
     Lanza ValueError si el texto está vacío.
     """
     lines = raw.strip().splitlines()
     if not lines:
         raise ValueError("el archivo está vacío")
 
-    first = lines[0].strip()
+    first = clean_markdown(lines[0])
     rest = lines[1:]
 
     # Si la línea siguiente al título está en blanco, es el separador título/cuerpo
@@ -111,7 +123,7 @@ def split_title_and_body(
         rest = rest[1:]
     body = "\n".join(rest).strip()
 
-    if body and len(first) <= max_title_chars:
+    if body and first and len(first) <= max_title_chars:
         return first, body, False
 
     return fallback_title, "\n".join(lines).strip(), True
