@@ -31,11 +31,16 @@ if not hasattr(PIL.Image, "ANTIALIAS"):
     PIL.Image.ANTIALIAS = PIL.Image.LANCZOS
 
 from config import (
+    AUDIO_DIR,
+    CLEANUP_DAYS,
+    CLEANUP_OUTPUT_DAYS,
     LOG_DIR,
+    OUTPUT_DIR,
     PIPELINE_LOCK_FILE,
     PUBLISH_PLATFORM,
     STATUS_FILE,
     STORIES_DIR,
+    TEMP_DIR,
     USED_POSTS_FILE,
     VIDEO_TITLE_TEMPLATE,
     validate_backend_settings,
@@ -60,6 +65,7 @@ from modules.video_editor import create_final_video, get_next_background_segment
 from modules.downloader import ensure_gameplay_exists
 from modules.publisher import publish_video, fit_youtube_title, PublishResult
 from modules.pipeline_lock import EXIT_BUSY, PipelineLock, describe_holder
+from modules.cleanup import cleanup_old_files
 
 
 def update_run_status(status: str, stage: str, message: str, progress: float | None = None) -> None:
@@ -293,6 +299,24 @@ def _run_guarded() -> bool:
         return False
 
 
+def _run_cleanup() -> None:
+    """
+    Borra los archivos viejos de assets/ (ver modules/cleanup.py). Se llama con el candado del pipeline
+    tomado y un fallo aquí nunca debe afectar al resultado del ciclo: solo se registra.
+    """
+    if CLEANUP_DAYS <= 0:
+        return
+    try:
+        report = cleanup_old_files(AUDIO_DIR, OUTPUT_DIR, TEMP_DIR, CLEANUP_DAYS, CLEANUP_OUTPUT_DAYS)
+    except Exception as e:
+        logger.warning(f"⚠️ No se pudo hacer la limpieza de archivos: {e}")
+        return
+    if report.deleted:
+        logger.info(f"🧹 {report.summary()}")
+    for error in report.errors:
+        logger.warning(f"⚠️ Limpieza: no se pudo borrar {error}")
+
+
 def main() -> int:
     """
     Toma el candado del pipeline (solo puede haber una ejecución a la vez) y lo ejecuta.
@@ -317,7 +341,9 @@ def main() -> int:
         return EXIT_BUSY
 
     try:
-        return 0 if _run_guarded() else 1
+        succeeded = _run_guarded()
+        _run_cleanup()  # con el candado tomado: ningún otro ciclo está usando assets/
+        return 0 if succeeded else 1
     finally:
         lock.release()
 

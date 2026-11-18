@@ -1,6 +1,6 @@
 import unittest
 
-from modules.splitting import compute_split_ranges, part_label, sentence_end_times
+from modules.splitting import compute_split_ranges, part_label, part_title_lines, sentence_end_times
 
 
 class SentenceEndTimesTests(unittest.TestCase):
@@ -110,6 +110,39 @@ class ComputeSplitRangesTests(unittest.TestCase):
 class PartLabelTests(unittest.TestCase):
     def test_label(self):
         self.assertEqual(part_label(2, 3), "Parte 2/3")
+
+
+class PartTitleLinesTests(unittest.TestCase):
+    def test_short_title_is_a_single_line(self):
+        self.assertEqual(part_title_lines("Mi novio me engaña"), ["Mi novio me engaña"])
+
+    def test_longer_title_is_wrapped_on_word_boundaries(self):
+        self.assertEqual(
+            part_title_lines("Mi novio me engaña con mi madre"),
+            ["Mi novio me engaña con mi", "madre"],
+        )
+
+    def test_very_long_title_is_cut_with_an_ellipsis(self):
+        lines = part_title_lines("palabra " * 40)
+        self.assertEqual(len(lines), 3)
+        self.assertTrue(lines[-1].endswith("…"))
+        self.assertTrue(all(len(line) <= 28 for line in lines))
+
+    def test_emojis_and_markdown_are_removed(self):
+        self.assertEqual(part_title_lines("**Mi título** 😀"), ["Mi título"])
+
+    def test_quotes_colons_and_percentages_are_kept(self):
+        self.assertEqual(part_title_lines("Sí: 100% real's"), ["Sí: 100% real's"])
+
+    def test_empty_or_missing_title_gives_no_lines(self):
+        self.assertEqual(part_title_lines(""), [])
+        self.assertEqual(part_title_lines(None), [])
+        self.assertEqual(part_title_lines("😀💀"), [])
+
+    def test_custom_width_and_lines(self):
+        lines = part_title_lines("uno dos tres cuatro cinco seis", width=10, max_lines=2)
+        self.assertEqual(len(lines), 2)
+        self.assertTrue(all(len(line) <= 10 for line in lines))
 
 
 if __name__ == "__main__":

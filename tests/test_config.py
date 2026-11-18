@@ -23,6 +23,8 @@ _VALID_SETTINGS = {
     "TTS_PITCH": "+0Hz",
     "RENDER_PRESET": "veryfast",
     "RENDER_CRF": 18,
+    "CLEANUP_DAYS": 14,
+    "CLEANUP_OUTPUT_DAYS": 0,
 }
 
 
@@ -105,6 +107,22 @@ class ValidateBackendSettingsTests(unittest.TestCase):
     def test_render_crf_that_is_not_a_whole_number(self):
         with mock.patch.dict(os.environ, {"RENDER_CRF": "alto"}):
             self.assertHasError(self.errors(), "RENDER_CRF debe ser un número entero")
+
+
+    def test_cleanup_days_outside_the_allowed_range(self):
+        for name in ("CLEANUP_DAYS", "CLEANUP_OUTPUT_DAYS"):
+            for value in (-1, 366):
+                with self.subTest(name=name, value=value):
+                    self.assertHasError(self.errors(**{name: value}), "entre 0 y 365")
+            for value in (0, 1, 14, 365):
+                with self.subTest(name=name, value=value):
+                    self.assertEqual(self.errors(**{name: value}), [])
+
+    def test_cleanup_days_that_are_not_whole_numbers(self):
+        for name in ("CLEANUP_DAYS", "CLEANUP_OUTPUT_DAYS"):
+            for text in ("muchos", "-5", "1.5"):
+                with self.subTest(name=name, text=text), mock.patch.dict(os.environ, {name: text}):
+                    self.assertHasError(self.errors(), f"{name} debe ser un número entero")
 
 
 class EnvHelpersTests(unittest.TestCase):

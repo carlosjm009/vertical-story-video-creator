@@ -9,6 +9,7 @@ import logging
 import os
 import shutil
 import subprocess
+import tempfile
 import uuid  # Identificadores únicos para archivos temporales
 
 from moviepy import AudioFileClip, CompositeVideoClip, TextClip, VideoFileClip, vfx
@@ -25,11 +26,13 @@ from config import (
     RENDER_CRF,
     RENDER_PRESET,
     SHOW_PART_LABEL,
+    SHOW_PART_TITLE,
     SINGLE_VIDEO_MAX_SECONDS,
+    TEMP_DIR,
     USED_GAMEPLAY_DIR,
     list_gameplay_files,
 )
-from modules.splitting import compute_split_ranges, part_label, sentence_end_times
+from modules.splitting import compute_split_ranges, part_label, part_title_lines, sentence_end_times
 from modules.transcriber import transcribe_words
 
 logger = logging.getLogger("reddit_bot")
@@ -110,21 +113,43 @@ SUBTITLE_BOX_HEIGHT = _resolve_subtitle_box_height(
 # Posición y estilo de la etiqueta "Parte X/Y" (parte superior, fuera de los subtítulos del centro)
 PART_LABEL_FONT_SIZE = 64
 PART_LABEL_Y = 230
+# Si la etiqueta lleva el título de la historia, este va en líneas centradas algo más pequeñas
+# encima de "Parte X/Y". ffmpeg no centra texto de varias líneas, así que cada línea es un filtro.
+PART_LABEL_TITLE_FONT_SIZE = 54
+PART_LABEL_TITLE_LINE_STEP = 66
 
 
-def _part_label_filter(label: str):
+def _filter_path(path) -> str:
+    """Ruta lista para una opción de filtro de ffmpeg: usa "/" y escapa los ":" (unidad de disco)."""
+    return str(path).replace("\\", "/").replace(":", "\\:")
+
+
+def _part_label_filter(title_lines, part_text, tmp_dir):
     """
-    Filtro `drawtext` de ffmpeg que escribe `label` arriba del vídeo, o None si no hay
+    Filtros `drawtext` de ffmpeg que escriben arriba del vídeo el título de la historia
+    (`title_lines`, una línea centrada cada una) y debajo `part_text` ("Parte X/Y"), o None si no hay
     ninguna fuente TTF disponible (sin ella, drawtext puede fallar en Windows).
+
+    Los textos se pasan con `textfile` (archivos UTF-8 dentro de `tmp_dir`) y `expansion=none`, para
+    que comillas, dos puntos, porcentajes o tildes del título no rompan el filtro.
     """
     if not SUBTITLE_FONT:
         return None
     # En los filtros de ffmpeg la ruta usa "/" y los ":" (unidad de disco) van escapados
     font = SUBTITLE_FONT.replace("\\", "/").replace(":", "\\:")
-    return (
-        f"drawtext=fontfile='{font}':text='{label}':fontsize={PART_LABEL_FONT_SIZE}:"
-        f"fontcolor=white:borderw=4:bordercolor=black:x=(w-text_w)/2:y={PART_LABEL_Y}"
-    )
+    entries = [(line, PART_LABEL_TITLE_FONT_SIZE) for line in title_lines] + [(part_text, PART_LABEL_FONT_SIZE)]
+    filters = []
+    y = PART_LABEL_Y
+    for index, (text, size) in enumerate(entries):
+        text_file = os.path.join(tmp_dir, f"label_{index}.txt")
+        with open(text_file, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        filters.append(
+            f"drawtext=fontfile='{font}':textfile='{_filter_path(text_file)}':expansion=none:"
+            f"fontsize={size}:fontcolor=white:borderw=4:bordercolor=black:x=(w-text_w)/2:y={y}"
+        )
+        y += PART_LABEL_TITLE_LINE_STEP
+    return ",".join(filters)
 
 
 def _build_part_command(input_path: str, start: float, duration: float, part_path: str, video_filter=None) -> list:
@@ -158,6 +183,8 @@ def split_video_into_parts(
     single_max: float = SINGLE_VIDEO_MAX_SECONDS,
     part_min: float = PART_MIN_SECONDS,
     part_max: float = PART_MAX_SECONDS,
+    title: str | None = None,
+    show_title: bool = SHOW_PART_TITLE,
 ) -> list:
     """
     Decide si el vídeo se sube entero o se divide en partes (ver compute_split_ranges):
@@ -165,7 +192,9 @@ def split_video_into_parts(
     de entre `part_min` y `part_max` segundos.
 
     Los cortes se hacen al final de una frase (`sentence_ends`, en segundos) siempre
-    que sea posible. Cada parte lleva escrito "Parte X/Y" arriba si `show_label` es True.
+    que sea posible. Cada parte lleva escrito "Parte X/Y" arriba si `show_label` es True,
+    y encima el `title` de la historia (centrado y en varias líneas si hace falta) si `show_title`
+    también lo es.
 
     Se usa ffmpeg directamente (en lugar de MoviePy) para evitar el bug de
     MoviePy que pierde el proceso interno de ffmpeg al escribir varios
@@ -199,6 +228,7 @@ def split_video_into_parts(
         f"(cortes al final de frase cuando es posible)..."
     )
 
+    title_lines = part_title_lines(title) if (show_label and show_title and title) else []
     parts_paths = []
     for part_num, (start, end) in enumerate(ranges, start=1):
         part_duration = end - start
@@ -206,15 +236,29 @@ def split_video_into_parts(
 
         logger.info(f"   🔹 Generando parte {part_num}/{total_parts} ({start:.1f}s a {end:.1f}s)...")
 
-        video_filter = _part_label_filter(part_label(part_num, total_parts)) if show_label else None
-        result = _run_ffmpeg(_build_part_command(input_path, start, part_duration, part_path, video_filter))
+        part_text = part_label(part_num, total_parts)
+        # De más a menos completa: título + "Parte X/Y", solo "Parte X/Y" y, al final, sin etiqueta
+        label_options = []
+        if show_label:
+            if title_lines:
+                label_options.append(("el título y 'Parte X/Y'", title_lines))
+            label_options.append(("'Parte X/Y'", []))
 
-        if result.returncode != 0 and video_filter:
-            # Algunas compilaciones de ffmpeg no incluyen drawtext: no se pierde la parte por eso
-            logger.warning(
-                f"⚠️ ffmpeg no pudo escribir la etiqueta 'Parte {part_num}/{total_parts}'. "
-                "Se genera esta parte sin etiqueta."
-            )
+        result = None
+        with tempfile.TemporaryDirectory(prefix="label_", dir=TEMP_DIR) as tmp_dir:
+            for description, lines in label_options:
+                video_filter = _part_label_filter(lines, part_text, tmp_dir)
+                if video_filter is None:  # sin fuente TTF no hay etiqueta posible
+                    break
+                result = _run_ffmpeg(_build_part_command(input_path, start, part_duration, part_path, video_filter))
+                if result.returncode == 0:
+                    break
+                # Algunas compilaciones de ffmpeg no incluyen drawtext: no se pierde la parte por eso
+                logger.warning(f"⚠️ ffmpeg no pudo escribir {description} en la parte {part_num}/{total_parts}.")
+
+        if result is None or result.returncode != 0:
+            if result is not None:
+                logger.warning(f"⚠️ Se genera la parte {part_num}/{total_parts} sin etiqueta.")
             result = _run_ffmpeg(_build_part_command(input_path, start, part_duration, part_path, None))
 
         if result.returncode != 0:
@@ -488,6 +532,7 @@ def create_final_video(audio_path: str, background_clip_path: str, start_time: f
         master_path,
         sentence_ends=sentence_ends,
         show_label=SHOW_PART_LABEL,
+        title=story.get("title") if story else None,
     )
 
     if len(final_parts) > 1:

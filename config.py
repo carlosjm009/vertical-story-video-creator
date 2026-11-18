@@ -22,6 +22,7 @@ GAMEPLAY_DIR = ASSETS_DIR / "gameplay"              # Aquí van los clips de fon
 USED_GAMEPLAY_DIR = ASSETS_DIR / "used_gameplays"   # Clips ya agotados
 OUTPUT_DIR = ASSETS_DIR / "output"                  # Vídeos finales
 DATA_DIR = BASE_DIR / "data"
+TEMP_DIR = ASSETS_DIR / "tmp"   # Archivos temporales (p. ej. los textos de las etiquetas de parte)
 LOG_DIR = BASE_DIR / "logs"
 
 # Historias: un archivo .txt por historia. Las pendientes están en STORIES_DIR
@@ -48,7 +49,7 @@ YOUTUBE_TOKEN_FILE = DATA_DIR / "youtube_token.json"
 
 # Crea las carpetas necesarias si no existen
 for _folder in (
-    AUDIO_DIR, GAMEPLAY_DIR, USED_GAMEPLAY_DIR, OUTPUT_DIR,
+    AUDIO_DIR, GAMEPLAY_DIR, USED_GAMEPLAY_DIR, OUTPUT_DIR, TEMP_DIR,
     DATA_DIR, LOG_DIR, STORIES_DIR, USED_STORIES_DIR,
 ):
     _folder.mkdir(parents=True, exist_ok=True)
@@ -108,6 +109,7 @@ SINGLE_VIDEO_MAX_SECONDS = _env_int("SINGLE_VIDEO_MAX_SECONDS", 90)
 PART_MIN_SECONDS = _env_int("PART_MIN_SECONDS", 45)
 PART_MAX_SECONDS = _env_int("PART_MAX_SECONDS", 90)
 SHOW_PART_LABEL = _env_bool("SHOW_PART_LABEL", True)  # Escribe "Parte 1/3" en la parte superior de cada parte
+SHOW_PART_TITLE = _env_bool("SHOW_PART_TITLE", True)  # Pone el título de la historia encima de "Parte 1/3"
 
 # --- Velocidad y calidad del render (x264) ---
 # Un preset más lento comprime algo mejor pero tarda mucho más. Un CRF más alto da archivos más
@@ -118,6 +120,13 @@ X264_PRESETS = (
 )
 RENDER_PRESET = _env_str("RENDER_PRESET", "veryfast").lower()
 RENDER_CRF = _env_int("RENDER_CRF", 18)
+
+# --- Limpieza automática de assets/ (modules/cleanup.py) ---
+# Al terminar cada ciclo se borran los audios y los vídeos maestros huérfanos de más de CLEANUP_DAYS
+# días (0 = no limpiar nada). Los vídeos finales NO se borran salvo que pongas CLEANUP_OUTPUT_DAYS > 0:
+# con PUBLISH_PLATFORM=local son el resultado, y borrarlos antes de subirlos sería perder el trabajo.
+CLEANUP_DAYS = _env_int("CLEANUP_DAYS", 14)
+CLEANUP_OUTPUT_DAYS = _env_int("CLEANUP_OUTPUT_DAYS", 0)
 
 # --- Backend y publicación ---
 PUBLISH_PLATFORM = _env_str("PUBLISH_PLATFORM", "local").lower()
@@ -164,6 +173,13 @@ def validate_backend_settings() -> list[str]:
         errors.append(f"RENDER_CRF debe ser un número entero, no '{raw_crf}'.")
     elif not 14 <= RENDER_CRF <= 30:
         errors.append(f"RENDER_CRF debe estar entre 14 y 30, no {RENDER_CRF}.")
+
+    for name, value in (("CLEANUP_DAYS", CLEANUP_DAYS), ("CLEANUP_OUTPUT_DAYS", CLEANUP_OUTPUT_DAYS)):
+        raw = os.getenv(name)
+        if raw and not raw.strip().isdigit():
+            errors.append(f"{name} debe ser un número entero de días, no '{raw}'.")
+        elif not 0 <= value <= 365:
+            errors.append(f"{name} debe estar entre 0 y 365 días, no {value}.")
 
     if not re.fullmatch(r"[+-]\d+%", TTS_RATE):
         errors.append(f"TTS_RATE debe tener el formato '+10%' o '-10%', no '{TTS_RATE}'.")

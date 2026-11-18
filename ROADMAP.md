@@ -1,7 +1,7 @@
 # Hoja de ruta — Reddit Story Video Bot
 
 > Documento vivo. Marca `[x]` cuando algo esté hecho. Las estimaciones de tiempo son
-> orientativas, no compromisos. Última revisión: 2026-11-15.
+> orientativas, no compromisos. Última revisión: 2026-11-18.
 
 Índice: [1. Estado actual](#1-estado-actual) · [2. Siguiente paso](#2-siguiente-paso) ·
 [3. Pasos priorizados](#3-pasos-priorizados) · [4. Ideas pendientes](#4-ideas-pendientes-backlog) ·
@@ -90,12 +90,42 @@ Según `logs/bot_20261115.log`:
   'metadata_errors'` (PyAV 19 incompatible) y el bot siguió con `openai-whisper` (~25 s). Solucionado
   pasando a una versión anterior; `requirements.txt` ya recoge `av<16` (con av 15.1.0 funciona).
   Confirmado el 15/11: `av` 15.1.0 instalado (requerido por `faster-whisper`).
-- [ ] **Por confirmar:** el ciclo de las 18:17 se corta tras empezar el audio, sin error ni resultado, y
+- [x] **Confirmado por el usuario (15/11, ~23:57–23:59):** cancelar desde la GUI y volver a generar
+  arranca un ciclo nuevo desde cero sin borrar nada. Antes, el ciclo de las 18:17 se cortó tras empezar
+  el audio, sin error ni resultado, y
   el de las 18:28 arrancó sin problemas. Es un indicio de que relanzar tras cancelar funciona (último
-  punto de P2), pero el log no dice cómo acabó el primero.
+  punto de P2), y ahora está confirmado a mano.
 - **Defecto detectado:** la historia «Parte 2» tomó como título `- **Parte 2:** Me trataron como...`
   (viñeta y negrita de Markdown en la primera línea del `.txt`) y se habría narrado con esos símbolos.
   Corregido en `clean_text_for_tts` (ver P7).
+
+### Comprobado en el ciclo del 16/11 (00:00–00:51): primera medición con `veryfast`
+
+Según el log de ese ciclo (historia «En el que el marido de OOP…», 468,5 s de vídeo, x264 `veryfast`, CRF 18):
+
+| Fase | 15/11 (`medium`, 170,8 s) | 16/11 (`veryfast`, 468,5 s) |
+|---|---|---|
+| Transcripción | ≈25 s (con `openai-whisper`) | 1 min 25 s (`faster-whisper`) |
+| Render del vídeo maestro | 18 min 21 s (≈6,4 s por s de vídeo) | 43 min 44 s (≈5,6 s por s) |
+| Troceado | 5 min 20 s (≈1,9 s por s) | 5 min 02 s en 7 partes (≈0,65 s por s) |
+| Ciclo completo | 25 min 30 s (≈9,0 s por s) | 51 min 38 s (≈6,6 s por s) |
+
+- [x] **Ciclo completo correcto:** 7 partes de entre 62,2 y 68,6 s, publicación local e historia movida a
+  `usadas/`. `faster-whisper` funcionó sin recurrir al respaldo (con `av` 15.1.0).
+- **Lectura de los tiempos (una sola medición, otra historia y otra carga del PC: no concluyente):** el
+  troceado es unas 3 veces más rápido por segundo de vídeo, pero el render maestro solo mejora ≈13 %, así
+  que el cuello de botella es MoviePy componiendo los fotogramas y no x264. Eso refuerza P3c (ffmpeg
+  directo) frente a seguir ajustando el preset. Falta probar `RENDER_CRF=22` y comparar tamaños.
+- [ ] **Por comprobar:** con `PART_MAX_SECONDS=90`, 468,5 s darían 6 partes y salieron 7 de ≈67 s, lo que
+  sugiere que el `.env` tiene un `PART_MAX_SECONDS` de entre 69 y 78. Revisar con
+  `Select-String -Path .env -Pattern 'PART_|SINGLE_'`.
+- **Fondo agotado:** el gameplay llegó a 600,0 s de 600,0 s y el tramo (429,3 s) fue más corto que el audio,
+  así que se repitió ≈39 s en bucle. El próximo ciclo archivará ese vídeo y descargará otro (necesita red y
+  Deno).
+- **Título y antes del cambio de etiquetas:** la historia salió con título `Dec 24, 2022` (la fecha de
+  cabecera del post, que se narra y saldría en cada etiqueta de parte) y el `.txt` estaba en inglés. Hay que
+  poner un título real en la primera línea y usar la traducción. Además, ese ciclo arrancó antes del cambio
+  del título en las etiquetas, así que sus partes llevan solo «Parte X/Y».
 
 ### Comprobado en un ciclo real (11/11, 09:57–10:16)
 
@@ -124,11 +154,15 @@ Según `logs/bot_20261115.log`:
    de vídeo, frente a ≈9 y ≈12,5 s en los ciclos anteriores), troceado de 5 min 20 s y ciclo completo
    de 25 min 30 s. Por segundo de vídeo fue el más rápido, lo que apunta a que el 11/11 fue carga
    puntual; aun así el coste total sigue alto (P3).
+
+   **Dato del 16/11 (`veryfast`):** 468,5 s de vídeo con render maestro de 43 min 44 s (≈5,6 s por segundo de
+   vídeo), troceado de 5 min 02 s y ciclo completo de 51 min 38 s (≈6,6 s por segundo de vídeo, frente a
+   ≈9,0 el 15/11). Ver la tabla de la sección 1.
 2. **Los vídeos pesan mucho.** Una historia de 66 s ocupa unos 109 MB y las de 147 s unos 200 MB. A tres
-   ciclos al día son unos 0,3–0,6 GB diarios (10–18 GB al mes) más los audios, y nada se borra (P6).
-3. **Casi cerrada la comprobación manual de P2:** los logs del 12/11 confirman que la segunda ejecución
-   se rechaza y que el programador espera sin fallar. Solo falta confirmar que, tras cancelar, se puede
-   volver a iniciar sin intervención.
+   ciclos al día son unos 0,3–0,6 GB diarios (10–18 GB al mes) más los audios, y los vídeos finales no se borran solos salvo que actives `CLEANUP_OUTPUT_DAYS` (P6).
+3. ~~**Comprobación manual de P2**~~ — **resuelta el 15/11:** la segunda ejecución se rechaza y el
+   programador espera sin fallar (logs del 12/11) y, tras cancelar desde la GUI, se puede volver a generar
+   sin intervención (confirmado por el usuario).
 
 4. ~~**`requirements.lock.txt` desactualizado**~~ — **resuelto el 15/11:** regenerado con `pip freeze` desde
    el `.venv` que ya funciona con `faster-whisper` y `av` 15.1.0 (antes listaba `openai-whisper` dos veces
@@ -136,7 +170,7 @@ Según `logs/bot_20261115.log`:
 
 *Resueltos el 12/11:* `faster-whisper` en el entorno equivocado, programador sin elegir, sin historias
 pendientes, etiqueta "Parte X/Y" sin comprobar a simple vista y ejecuciones simultáneas de GUI, `run.py`
-y programador (P2, pendiente de probar a mano).
+y programador (P2, probado a mano el 12/11 y el 15/11).
 
 ---
 
@@ -155,10 +189,11 @@ logs del 12/11 cubren casi toda la comprobación manual; queda lo siguiente:
    .\.venv\Scripts\python.exe -m unittest discover -s tests -t . -v
    ```
 
-2. **Terminar la prueba del candado** (ya hecho el 12/11: pasos 1–3 y la cancelación, ver arriba):
+2. ~~**Terminar la prueba del candado**~~ — **hecho el 15/11** (la cancelación y el relanzado desde la GUI
+   funcionan; lo de abajo se conserva como referencia):
    1. ~~Generar vídeo desde la GUI, con una segunda ejecución rechazada y el programador esperando.~~
    2. Pulsa **Cancelar** en la GUI (hecho) y **vuelve a generar**: debe arrancar sin borrar nada a mano.
-      Esta es la única parte pendiente. Si además quieres cerrar el paso `run.py`, comprueba el código
+      Confirmado el 15/11. Si además quieres cerrar el paso `run.py`, comprueba el código
       de salida: `.\.venv\Scripts\python.exe run.py; $LASTEXITCODE` debe dar `3` con otro ciclo en marcha.
 3. ~~Regenerar `requirements.lock.txt` y hacer commit~~ — **hecho el 15/11** (commit `c0964e2`, subido a
    `origin/main`, con 7 archivos; los 21 tests de `test_text_utils` pasan).
@@ -185,7 +220,7 @@ Cada punto indica por qué importa, cómo abordarlo, cuánto cuesta y cuándo se
 
 Ver la [sección 6](#6-documentación). Mantén la regla de "cada dato en un solo sitio".
 
-### P2. Candado a nivel de pipeline — casi cerrado (falta confirmar el relanzado tras cancelar)
+### P2. Candado a nivel de pipeline — hecho (queda el opcional de `scheduler.lock`)
 
 - **Por qué:** antes el bloqueo solo protegía al programador contra otro programador. Pulsar "Generar
   vídeo" en la GUI, o lanzar `run.py`, con el programador ejecutando permitía que dos procesos
@@ -198,21 +233,21 @@ Ver la [sección 6](#6-documentación). Mantén la regla de "cada dato en un sol
   - [x] Ejecutar los tests nuevos (sección 2, paso 1): 91 pruebas en verde.
   - [x] Probarlo a mano con la GUI y el programador a la vez: rechazo de la segunda ejecución y espera
     del programador confirmados en los logs del 12/11.
-  - [ ] Confirmar que tras **Cancelar** se puede volver a generar sin borrar nada (sección 2, paso 2).
+  - [x] Confirmado el 15/11 por el usuario: tras **Cancelar** se puede volver a generar sin borrar nada (sección 2, paso 2).
   - [x] Actualizar la documentación (sección 6).
   - [ ] Opcional: `data/scheduler.lock` (un programador frente a otro) sigue usando el criterio de
     "modificado hace menos de 5 minutos". Podría usar también `PipelineLock` y desaparecer el consejo de
     "espera 5 minutos o borra el archivo" de la guía.
 - **Hecho cuando:** lanzar una segunda ejecución mientras hay una en curso se rechaza con un mensaje
   claro, y tras matar el proceso se puede volver a lanzar sin borrar nada a mano. Los tests cubren el
-  segundo punto con un proceso real; falta la prueba con la GUI.
+  segundo punto con un proceso real; la prueba con la GUI se hizo el 15/11.
 
 ### P3. Acelerar el render
 
 El render de MoviePy compone cada fotograma 1080×1920 con cientos de clips de texto. Eso, y no Whisper,
 es lo que tarda: unos 10–14 minutos para algo más de un minuto de vídeo.
 
-- **Estado (15/11): P3a y P3b implementados; la medición se aplaza a otro día.** `RENDER_PRESET` (por defecto `veryfast`) y
+- **Estado (18/11): P3a y P3b implementados y con una primera medición (ciclo del 16/11, sección 1): el render maestro casi no mejoró (≈13 % por segundo de vídeo) y el troceado sí (≈3×). Lo que tarda sigue siendo MoviePy, así que ahora importa más P3c.** `RENDER_PRESET` (por defecto `veryfast`) y
   `RENDER_CRF` (por defecto `18`) se leen del `.env`, se validan en `config.py` y se aplican al render
   maestro y al troceado; el log de `[4.4]` muestra los valores usados. Antes: `medium` y CRF 18 fijos.
   **Para medir:** con la misma historia (en la GUI, *Mover a pendientes*; consume otro tramo de
@@ -267,15 +302,27 @@ es lo que tarda: unos 10–14 minutos para algo más de un minuto de vídeo.
   Documentado en la guía; hay que tenerlo en cuenta antes de planificar publicaciones públicas.
 - **Esfuerzo:** 1–2 horas para lo configurable. La cuota es un trámite con Google.
 
-### P6. Limpieza automática de archivos — sin empezar (no existe `modules/cleanup.py`)
+### P6. Limpieza automática de archivos — implementada (18/11), falta probarla en Windows
 
 - **Por qué:** `assets/audio/`, `assets/output/` y los masters huérfanos crecen sin parar (ver el
   problema 2 de la sección 1). Un `_master.mp4` a medias se queda si se cancela un render.
 - **Cómo:** `modules/cleanup.py` que, al terminar cada ciclo, borra audios de más de N días, masters
   huérfanos y, opcionalmente, vídeos ya publicados con éxito de más de N días. `CLEANUP_DAYS=14` en el
   `.env`; `0` desactiva la limpieza. Registrar lo borrado y nunca tocar historias ni `data/`.
-- **Ejemplo real (12/11):** un ciclo cancelado dejó un MP3 en `assets/audio/` sin vídeo asociado. La
+- **Ejemplo real (12/11):** un ciclo cancelado dejó un MP3 de 0 B en `assets/audio/` (la cancelación llegó mientras se generaba
+  la voz). El 15/11 había 5 MP3 (7,6 MB), varios de ciclos cancelados: cada ciclo genera un audio nuevo
+  con fecha y hora y no reutiliza el anterior. La
   limpieza debe contemplar también audios de ciclos cancelados o fallidos.
+- **Estado (18/11): implementada.** `modules/cleanup.py` (`cleanup_old_files`) se llama desde `main.py`
+  al terminar cada ciclo, con el candado tomado; un fallo solo se registra. Ajustes `CLEANUP_DAYS`
+  (por defecto 14; 0 = desactivada) y `CLEANUP_OUTPUT_DAYS` (por defecto 0 = no borra vídeos
+  finales). Borra audios y maestros huérfanos de más de `CLEANUP_DAYS` días, los audios vacíos y los
+  `temp_audio*` huérfanos a partir de 1 hora, y todo `assets/tmp/` de más de 1 día; no toca historias,
+  `data/`, gameplays ni logs. 20 tests en `tests/test_cleanup.py` y 4 nuevos en `test_config.py`: los
+  85 tests de `test_text_utils`, `test_splitting`, `test_config` y `test_cleanup` pasan en el entorno
+  de Claude (18/11). **Pendiente:** ejecutarlos en tu Windows, ver el `🧹` en el log tras un ciclo real
+  y decidir `CLEANUP_OUTPUT_DAYS` (los vídeos finales son lo que más ocupa: actívalo cuando ya los
+  hayas subido). Posible ampliación: `assets/used_gameplays/` (gameplays agotados de cientos de MB).
 - **Hecho cuando:** tras varios ciclos, `assets/` deja de crecer indefinidamente.
 
 ### P7. Pequeños arreglos y tests — hecho
@@ -296,6 +343,18 @@ es lo que tarda: unos 10–14 minutos para algo más de un minuto de vídeo.
   título). Cuatro tests nuevos en `SplitTitleAndBodyTests`, ejecutados el 15/11 con `test_story_loader` y
   `test_config`: todo OK. El título de
   publicación conserva los emojis; solo la voz los quita.
+- [x] **Título de la historia en la etiqueta de cada parte** (16/11): cada parte lleva ahora el título
+  (sin emojis, en hasta 3 líneas de 28 caracteres, acortado con "…" si no cabe) y "Parte X/Y" debajo.
+  Ajuste `SHOW_PART_TITLE` (por defecto `true`). El texto se pasa a ffmpeg con `textfile` en
+  `assets/tmp/` para que comillas, `:` o `%` no rompan el filtro, y si falla hay tres intentos: título +
+  parte, solo parte, sin etiqueta. `part_title_lines` (en `splitting.py`) tiene 7 tests nuevos en
+  `test_splitting.py`. Los 63 tests de `test_text_utils`, `test_splitting` y `test_config` pasan (ejecutados por Claude en su
+  propio entorno el 18/11) y el filtro se probó en ffmpeg 6.1 sobre Linux, con rutas que imitan las de
+  Windows y títulos con comillas, `:`, `%`, `\` y `;`: sin errores y con buena pinta (título de hasta 3
+  líneas centrado y «Parte X/Y» debajo). **Pendiente:** verlo con la fuente Impact y tu ffmpeg de Windows, en un
+  vídeo real, con
+  `probar_etiqueta_partes.py` (ver la guía de desarrollo): hay que comprobar que el título cabe, no
+  tapa nada y se lee bien, y ajustar `PART_LABEL_TITLE_FONT_SIZE` o `TITLE_LINE_WIDTH` si no.
 
 ---
 
@@ -469,10 +528,11 @@ la sección 5 de la guía y, si afecta al diseño, `docs/DESARROLLO.md`.
 
 ## Orden sugerido
 
-1. Sección 2: confirmar que se puede volver a generar tras cancelar (último paso de P2).
+1. ~~Confirmar que se puede volver a generar tras cancelar (P2)~~ — hecho el 15/11.
 2. Antes de hacer público el repositorio: revisar el historial de git y elegir licencia.
-3. P3a/P3b: implementados el 15/11, **medición aplazada** (ver P3: medir
+3. P3a/P3b: implementados el 15/11 y con una primera medición el 16/11 (ver sección 1); queda ver tamaño y calidad (medir
    con `RENDER_PRESET`/`RENDER_CRF`); si sigue lento, P3c.
-4. P6 limpieza automática.
+4. ~~P6 limpieza automática~~ — implementada el 18/11; falta probarla en Windows y decidir
+   `CLEANUP_OUTPUT_DAYS`.
 5. Fase A del .exe (preparar el código), después B–D.
 6. P5 (YouTube) cuando decidas publicar fuera de local.

@@ -18,6 +18,7 @@ subtítulos palabra por palabra.
 - Interfaz gráfica, ejecución desde la terminal y programador automático (cada 8 h por defecto)
   con avisos si algo falla o se acaban las historias.
 - Publicación local (por defecto) o subida a YouTube.
+- Limpieza automática de audios y temporales viejos (los vídeos finales no se borran salvo que lo pidas).
 
 ## Estado
 

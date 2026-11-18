@@ -19,6 +19,11 @@ La memoria del gameplay (`video_progress.json`) solo se confirma cuando el víde
 éxito, y la historia solo se mueve a `usadas/` después de eso. Por eso un fallo a mitad no "quema"
 ni historias ni tramos.
 
+Con el candado todavía tomado, al terminar cada ciclo (salga bien o mal) `main.py` llama a
+`cleanup_old_files` (`modules/cleanup.py`): borra audios y maestros huérfanos de más de
+`CLEANUP_DAYS` días y lo de `assets/tmp/`; los vídeos finales solo con `CLEANUP_OUTPUT_DAYS`. Un fallo
+ahí solo se registra y no cambia el código de salida.
+
 ## Estructura del repositorio
 
 ```
@@ -31,6 +36,7 @@ reddit_video_bot/
 ├── instalar_tarea_programada.ps1 # Registra el programador como tarea de Windows
 ├── lanzar_gui.bat                # Lanza la interfaz con el entorno virtual
 ├── test_subtitles.py             # Prueba visual del recorte de subtítulos
+├── probar_etiqueta_partes.py     # Prueba visual de la etiqueta de las partes (título + Parte X/Y)
 ├── requirements.txt              # Dependencias (con rangos)
 ├── requirements.lock.txt         # Versiones exactas que funcionaron
 ├── .env.example                  # Plantilla de configuración
@@ -46,6 +52,7 @@ reddit_video_bot/
 │   ├── video_editor.py           # Fondo con memoria, montaje, subtítulos y troceado con ffmpeg
 │   ├── publisher.py              # Publicación local o en YouTube
 │   ├── pipeline_lock.py          # Bloqueo entre procesos para una sola ejecución de vídeo
+│   ├── cleanup.py                # Limpieza de archivos viejos de assets/ (lógica por carpetas)
 │   └── notifier.py               # Avisos: notificación de Windows y webhook
 ├── tests/                        # Tests unitarios (unittest)
 ├── assets/                       # Audio, gameplays y vídeos finales (no se versiona)
@@ -63,11 +70,12 @@ reddit_video_bot/
 | `tts.py` | Audio con `edge-tts` (3 intentos) y limpieza del texto | `edge-tts` |
 | `downloader.py` | Gameplays desde canales con `yt-dlp` | `yt-dlp` |
 | `transcriber.py` | `transcribe_words`: lista de `{word, start, end}` con el primer backend disponible | `faster-whisper` u `openai-whisper` |
-| `splitting.py` | `sentence_end_times`, `compute_split_ranges`, `part_label` | no |
+| `splitting.py` | `sentence_end_times`, `compute_split_ranges`, `part_label`, `part_title_lines` | no |
 | `video_editor.py` | Selección del tramo, render de MoviePy y troceado con ffmpeg | `moviepy`, `Pillow` |
 | `publisher.py` | `publish_video` (local o YouTube), historial de intentos | Google API (solo si se usa) |
 | `notifier.py` | `notify`: log, notificación de Windows y webhook; nunca lanza excepciones | no |
 | `pipeline_lock.py` | Bloqueo del sistema operativo sobre `data/pipeline.lock` | no |
+| `cleanup.py` | `cleanup_old_files`: borra audios, maestros huérfanos y temporales viejos de `assets/` | no |
 
 **Convención:** la lógica que se puede probar sin ffmpeg, Whisper ni red vive en módulos "puros"
 (`text_utils.py`, `splitting.py`) y tiene tests.
@@ -97,6 +105,11 @@ y `scheduler_state.json` son atómicas (archivo temporal + `os.replace`).
   árbol de procesos, incluido ffmpeg.
 - **Dos transcriptores** con el mismo formato de salida: el ligero (`faster-whisper`) y el clásico
   (`openai-whisper`) como respaldo.
+- **La limpieza no borra vídeos finales por defecto.** Con la publicación local los vídeos de
+  `assets/output/` son el resultado del trabajo, así que `CLEANUP_OUTPUT_DAYS` empieza en 0. Los
+  maestros huérfanos esperan `CLEANUP_DAYS` (no 1 hora) porque, si MoviePy no puede renombrar el
+  maestro, ese archivo es el vídeo final. La lógica vive en `modules/cleanup.py`, sin depender del
+  resto del proyecto, y se llama desde `main.py` con el candado tomado.
 - **Configuración en `.env`.** La interfaz solo edita una parte; el resto, a mano.
 
 ## Algoritmo de troceado (`splitting.compute_split_ranges`)
@@ -142,6 +155,7 @@ Siempre con el Python del entorno virtual: `config.py` necesita `python-dotenv`.
 | `test_story_loader.py` | Elegir la siguiente historia, título generado, codificaciones, archivado sin sobrescribir e historial |
 | `test_scheduler.py` | `_is_due`, `_next_run_text` y `check_and_run` (con pipeline ocupado, avisos y estado simulados) |
 | `test_config.py` | `validate_backend_settings`, lectura de variables y `save_env_config` (sobre un directorio temporal) |
+| `test_cleanup.py` | Qué borra y qué respeta la limpieza (audios, maestros, vídeos finales, temporales, enlaces simbólicos y errores al borrar), sobre carpetas temporales |
 | `test_pipeline_lock.py` | Exclusión entre procesos, información del dueño y liberación automática al morir el proceso que tenía el candado |
 
 Todos trabajan sobre carpetas temporales o con las funciones externas simuladas: no tocan `data/`

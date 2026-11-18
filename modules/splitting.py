@@ -5,7 +5,10 @@ divide en partes y dónde cortar, preferentemente al final de una frase.
 """
 
 import math
+import textwrap
 from typing import Iterable, Mapping
+
+from modules.text_utils import clean_text_for_tts
 
 # Signos que cierran una frase y signos de cierre que pueden ir detrás (comillas, paréntesis).
 _SENTENCE_END_CHARS = ".!?…"
@@ -15,6 +18,26 @@ _CLOSERS = "\"'”’»)]}"
 def part_label(index: int, total: int) -> str:
     """'Parte 2/3' (index empieza en 1)."""
     return f"Parte {index}/{total}"
+
+
+# Título en pantalla junto a "Parte X/Y": caracteres por línea (con la fuente de los subtítulos
+# caben unos 30 en un vídeo de 1080 px de ancho) y número máximo de líneas.
+TITLE_LINE_WIDTH = 28
+TITLE_MAX_LINES = 3
+
+
+def part_title_lines(title, width: int = TITLE_LINE_WIDTH, max_lines: int = TITLE_MAX_LINES) -> list[str]:
+    """
+    Título de la historia partido en líneas para ponerlo en pantalla encima de "Parte X/Y".
+
+    Se quitan los emojis y las marcas de Markdown (la fuente de los subtítulos no dibuja emojis) y,
+    si el título no cabe en `max_lines` líneas de `width` caracteres, se acorta con "…" al final.
+    Devuelve una lista vacía si no queda texto.
+    """
+    cleaned = " ".join(clean_text_for_tts(title or "").split())
+    if not cleaned:
+        return []
+    return textwrap.wrap(cleaned, width=width, max_lines=max_lines, placeholder="…")
 
 
 def sentence_end_times(words: Iterable[Mapping], total_duration: float | None = None) -> list[float]:

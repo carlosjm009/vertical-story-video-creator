@@ -41,6 +41,7 @@ Convierte una historia local en uno o varios vídeos verticales:
    ([sección 7](#7-cómo-se-trocean-los-vídeos)).
 8. Publica: en modo `local` solo registra la ruta del archivo; en modo `youtube` sube cada parte.
 9. Mueve la historia a `data/stories/usadas/` y la anota en el historial.
+10. Al terminar, borra los archivos viejos de `assets/` ([sección 9](#9-carpetas-y-archivos-de-estado)).
 
 Los registros diarios se escriben en `logs/`. El estado de la última ejecución se guarda en
 `data/run_status.json` (`running`, `completed`, `failed` o `cancelled`).
@@ -79,8 +80,9 @@ La carpeta es la fuente de verdad:
   vídeo y la descarga falla. Si copias tus propios vídeos a `assets/gameplay/`, no lo necesitas.
 - Conexión a Internet para `edge-tts`, las descargas de YouTube y la descarga inicial del modelo de
   Whisper.
-- Espacio libre en disco: cada historia genera vídeos de 100 a 200 MB y los archivos no se borran
-  solos.
+- Espacio libre en disco: cada historia genera vídeos de 100 a 200 MB. Los audios viejos se borran
+  solos, pero los vídeos finales no (salvo que actives `CLEANUP_OUTPUT_DAYS`,
+  [sección 9](#9-carpetas-y-archivos-de-estado)).
 
 ---
 
@@ -179,8 +181,11 @@ El archivo `.env` (copia de `.env.example`) controla estas opciones. Los cambios
 | `PART_MIN_SECONDS` | `45` | Duración mínima de cada parte al dividir |
 | `PART_MAX_SECONDS` | `90` | Duración máxima de cada parte al dividir |
 | `SHOW_PART_LABEL` | `true` | Escribe "Parte X/Y" arriba de cada parte |
+| `SHOW_PART_TITLE` | `true` | Pone el título de la historia encima de "Parte X/Y" (centrado, en hasta 3 líneas). Solo cuenta si `SHOW_PART_LABEL` es `true` |
 | `RENDER_PRESET` | `veryfast` | Velocidad del codificador x264, de `ultrafast` a `veryslow`. Los más lentos comprimen algo mejor pero tardan mucho más |
 | `RENDER_CRF` | `18` | Calidad del vídeo, entre 14 y 30. Más alto = archivo más pequeño y algo menos de calidad (21-23 suele bastar para el móvil) |
+| `CLEANUP_DAYS` | `14` | Días tras los que se borran audios y vídeos maestros huérfanos al terminar cada ciclo. `0` desactiva la limpieza |
+| `CLEANUP_OUTPUT_DAYS` | `0` | Días tras los que se borran también los vídeos finales de `assets/output/`. `0` = nunca (con `PUBLISH_PLATFORM=local` son tu resultado) |
 | `SCHEDULER_HOURS` | `8` | Horas entre ejecuciones del programador |
 | `SCHEDULER_TIMEOUT_HOURS` | `3` | Tiempo máximo de una ejecución antes de detenerla |
 | `NOTIFY_WEBHOOK_URL` | (vacío) | URL de un webhook (Discord, Slack...) para recibir los avisos |
@@ -278,7 +283,9 @@ notificación de Windows y, si has puesto `NOTIFY_WEBHOOK_URL`, se envía tambi�
   `PART_MIN_SECONDS` y `PART_MAX_SECONDS`.
 - Cada corte se coloca en el **final de una frase** cercano al reparto equilibrado, para no partir
   una frase por la mitad. Si no hay ninguno que respete los límites, se corta en el punto equilibrado.
-- Cada parte lleva "Parte X/Y" arriba (`SHOW_PART_LABEL=false` lo quita).
+- Cada parte lleva arriba el título de la historia y, debajo, "Parte X/Y" (`SHOW_PART_TITLE=false` deja
+  solo "Parte X/Y"; `SHOW_PART_LABEL=false` quita todo). El título se escribe sin emojis, en hasta 3
+  líneas de unos 28 caracteres, y se acorta con "…" si no cabe.
 
 | Duración del vídeo | Resultado |
 |---|---|
@@ -330,6 +337,7 @@ Qué esperar:
 | `assets/gameplay/` | Vídeos de fondo disponibles |
 | `assets/used_gameplays/` | Vídeos de fondo agotados |
 | `assets/output/` | Vídeos finales |
+| `assets/tmp/` | Temporales (etiquetas de las partes, vídeos de prueba); se limpian solos |
 | `data/stories/` | Historias pendientes |
 | `data/stories/usadas/` | Historias procesadas |
 | `data/channels.txt` | Canales de YouTube de los que bajar gameplays |
@@ -348,7 +356,14 @@ Haz una copia de seguridad antes de editar a mano los archivos JSON. `video_prog
 más conviene conservar: si lo borras, los gameplays empiezan de nuevo desde el segundo 0 y se
 repetirían tramos.
 
-Los archivos de `assets/` y `logs/` no se borran solos: revísalos de vez en cuando.
+**Limpieza automática.** Al terminar cada ciclo se borran los audios y los vídeos maestros huérfanos
+(de un render cancelado) de más de `CLEANUP_DAYS` días (14 por defecto; `0` desactiva toda la
+limpieza), los audios vacíos o temporales de más de 1 hora y lo de `assets/tmp/` de más de 1 día.
+Los **vídeos finales de `assets/output/` no se borran** salvo que pongas `CLEANUP_OUTPUT_DAYS` con un
+número de días: con `PUBLISH_PLATFORM=local` son tu resultado, así que actívalo solo cuando ya los
+hayas subido. Nunca se tocan las historias, `data/`, los gameplays ni `logs/`, y en el log aparece cada
+archivo borrado con el prefijo 🧹. Los gameplays agotados de `assets/used_gameplays/` y los logs no se
+borran solos: revísalos de vez en cuando.
 
 ---
 
