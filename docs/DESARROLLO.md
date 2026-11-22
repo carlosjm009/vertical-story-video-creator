@@ -105,6 +105,10 @@ y `scheduler_state.json` son atómicas (archivo temporal + `os.replace`).
   árbol de procesos, incluido ffmpeg.
 - **Dos transcriptores** con el mismo formato de salida: el ligero (`faster-whisper`) y el clásico
   (`openai-whisper`) como respaldo.
+- **Los fallos de un transcriptor se registran con el traceback completo** (`exc_info=True` en
+  `transcriber.py`). Sin él, el fallo de `faster-whisper` con PyAV 19 (`metadata_errors`) pasaba por un
+  simple aviso y el bot seguía con el respaldo sin que se supiera por qué; por eso `requirements.txt` fija
+  `av<16`.
 - **La limpieza no borra vídeos finales por defecto.** Con la publicación local los vídeos de
   `assets/output/` son el resultado del trabajo, así que `CLEANUP_OUTPUT_DAYS` empieza en 0. Los
   maestros huérfanos esperan `CLEANUP_DAYS` (no 1 hora) porque, si MoviePy no puede renombrar el
@@ -166,7 +170,9 @@ publicación (necesitan ffmpeg o red), ni un ciclo completo del programador.
 ## Limitaciones conocidas
 
 - Solo Windows (`os.startfile`, `taskkill`, notificaciones de PowerShell, rutas de fuentes).
-- El render con MoviePy es lento (10-14 min para ~1 minuto de vídeo en CPU).
+- El render con MoviePy es lento: entre 6 y 9 s de proceso por segundo de vídeo en CPU (≈25 min para
+  170 s y ≈52 min para 470 s con `veryfast`). El cuello de botella es MoviePy, no x264; la alternativa
+  (ffmpeg directo, P3c) está en el ROADMAP.
 - `edge-tts` usa un servicio no oficial y puede fallar o cambiar.
 - La subida a YouTube fija la privacidad en `unlisted`.
 
@@ -176,7 +182,9 @@ publicación (necesitan ffmpeg o red), ni un ciclo completo del programador.
 - Mantén la lógica pura fuera de los módulos que importan MoviePy, Whisper o `config.py`, y añade tests.
 - Ejecuta `compileall` y los tests antes de abrir una propuesta de cambios.
 - No subas `.env`, `data/` ni credenciales. El `.gitignore` está pensado para evitarlo, pero revisa
-  `git status` antes de cada commit.
+  `git status` antes de cada commit. Si algo se cuela en el historial, hay que reescribirlo con
+  `git filter-repo` y forzar el push (el 22/11 se hizo así con dos PDF; el procedimiento está en la
+  sección 2 del ROADMAP). Cambia todos los hashes y conviene hacer antes una copia `--mirror`.
 
 ## Distribución como ejecutable
 

@@ -68,7 +68,7 @@ def transcribe_words(audio_path: str, language: str = "es") -> list[dict]:
             )
             problems.append(f"{name} no está disponible ({e})")
         except Exception as e:
-            logger.warning(f"⚠️ {name} falló: {e}")
+            logger.warning(f"⚠️ {name} falló: {e}", exc_info=True)
             problems.append(f"{name}: {e}")
 
     raise RuntimeError(

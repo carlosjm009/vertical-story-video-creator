@@ -1,7 +1,7 @@
 # Hoja de ruta — Reddit Story Video Bot
 
 > Documento vivo. Marca `[x]` cuando algo esté hecho. Las estimaciones de tiempo son
-> orientativas, no compromisos. Última revisión: 2026-11-18.
+> orientativas, no compromisos. Última revisión: 2026-11-22.
 
 Índice: [1. Estado actual](#1-estado-actual) · [2. Siguiente paso](#2-siguiente-paso) ·
 [3. Pasos priorizados](#3-pasos-priorizados) · [4. Ideas pendientes](#4-ideas-pendientes-backlog) ·
@@ -11,6 +11,45 @@
 ---
 
 ## 1. Estado actual
+
+### Hecho entre el 18 y el 22 de noviembre de 2026
+
+- [x] **P6 (limpieza automática) implementada y subida** (18/11, 16 archivos): `modules/cleanup.py`,
+  `tests/test_cleanup.py`, `probar_etiqueta_partes.py` y cambios en `config.py`, `main.py`,
+  `splitting.py`, `video_editor.py` y la documentación. Ese mismo commit borró del repositorio los dos
+  PDF de la raíz.
+- [x] **Suite completa ejecutada en tu Windows (18/11):** 136 tests, todo OK y 1 omitido
+  (`test_symlinks_are_ignored`, porque Windows sin permisos de administrador no deja crear enlaces
+  simbólicos; no es un fallo).
+- [x] **Traceback completo de los transcriptores** (`exc_info=True` en `modules/transcriber.py`).
+- [x] **Historial de git revisado (18/11):** solo contenía los dos PDF (`bot de crear videos programado con
+  chat.pdf` y `proyecto de aoutomatizacion de videos.pdf`). **Nunca hubo** `.env`,
+  `data/client_secrets.json` ni `data/youtube_token.json` en ningún commit, así que no hay que cambiar
+  ninguna clave.
+- [x] **PDF eliminados del historial de git (22/11).** Primero se hizo una copia de seguridad
+  (`D:\carlos\programar\reddit_video_bot_backup.git`, clon `--mirror`). El primer intento de
+  `git filter-repo` falló porque la carpeta `Scripts` de Python no estaba en el `PATH` y no cambió nada;
+  el segundo, con la carpeta añadida al `PATH` de la sesión, reescribió los 21 commits (`HEAD` pasó de
+  `2287f17` a `87fa1f3`) y `git push --force --all` actualizó `main` en GitHub. `git log --all --oneline
+  -- "*.pdf"` ya no devuelve nada. **Todos los hashes de commit cambiaron**: los que aparecen en este
+  documento (`2287f17`, `c0964e2`...) son los antiguos.
+  - **`filter-repo` hace un `reset --hard`:** descartó los cambios sin commit que había en ese momento
+    (el `exc_info=True` y la actualización de este documento). Se rehicieron el 22/11; recuérdalo si
+    vuelves a reescribir el historial: haz commit antes.
+  - Los avisos sobre `refs/codex/turn-diffs/...` ("Unexpected object of type tree, skipping") son
+    referencias locales internas de la herramienta de agente, no son ramas y no se suben a GitHub;
+    `filter-repo` las saltó y no afectan.
+  - GitHub puede seguir sirviendo los commits antiguos por su hash directo durante un tiempo, y
+    cualquier clon anterior conserva el historial viejo. Para garantizar que no queden antes de
+    publicar, lo más seguro es subir el historial ya limpio a un repositorio nuevo.
+  - La copia de seguridad `reddit_video_bot_backup.git` **sigue conteniendo los PDF**: guárdala fuera
+    de cualquier carpeta que se suba, o bórrala cuando ya no la necesites.
+- **Avisos "LF will be replaced by CRLF" al hacer `git add`:** son normales en Windows y no hay que
+  hacer nada.
+
+**Sigue pendiente de ciclos anteriores:** ver el `🧹` de la limpieza en el log de un ciclo real y decidir
+`CLEANUP_OUTPUT_DAYS` (P6); revisar `PART_MAX_SECONDS` en el `.env`; probar `probar_etiqueta_partes.py`
+con Impact y tu ffmpeg (P7); medir `RENDER_CRF=22` y valorar P3c; elegir licencia.
 
 ### Hecho (8–11 de noviembre de 2026)
 
@@ -61,7 +100,7 @@
 - [ ] **Pendiente:** regenerar `requirements.lock.txt` con `pip freeze` (hoy no incluye `av` ni las
   dependencias de `faster-whisper`, y repite `openai-whisper`) y borrar las carpetas sobrantes `~v` y
   `~v.libs` de `.venv\Lib\site-packages\`.
-- [ ] **Pendiente (pequeño):** registrar el traceback completo cuando un transcriptor falle
+- [x] **Hecho (22/11):** el traceback completo se registra cuando un transcriptor falla
   (`exc_info=True` en `modules/transcriber.py`); sin él, este fallo costó varias pruebas diagnosticarlo.
 
 ### Comprobado en los logs del 12/11 (prueba del candado, P2)
@@ -180,7 +219,8 @@ Unos 10 minutos, sin cambios de código. Los tests y la documentación de P2 ya 
 logs del 12/11 cubren casi toda la comprobación manual; queda lo siguiente:
 
 1. **Tests ejecutados:** los 16 de `tests/test_pipeline_lock.py`, los 5 nuevos de
-   `tests/test_scheduler.py` y la suite completa (91 tests) pasan. Uno de los tests arranca un proceso
+   `tests/test_scheduler.py` y la suite completa pasan (91 tests el 15/11; **136 el 18/11**, con 1 omitido por los enlaces
+   simbólicos de Windows). Uno de los tests arranca un proceso
    de verdad para verificar que Windows libera el candado:
 
    ```powershell
@@ -207,6 +247,23 @@ logs del 12/11 cubren casi toda la comprobación manual; queda lo siguiente:
 
    La primera orden solo debería listar `data/README.md` y `data/stories/README.md`. La segunda no
    debería devolver nada. Si devuelve commits, hay que limpiar el historial **antes** de publicar.
+   **Estado (22/11): hecho.** La comprobación mostró solo dos PDF en el historial (sin secretos), se hizo
+   copia de seguridad y se limpiaron los PDF del historial con `git filter-repo` (detalle y avisos en
+   la [sección 1](#1-estado-actual)). Comandos que funcionaron, como referencia (la carpeta `Scripts` se
+   añade al `PATH` solo para esa sesión de PowerShell; **haz commit de todo antes**, porque
+   `filter-repo` descarta los cambios sin commit):
+
+   ```powershell
+   Set-Location D:\carlos\programar\reddit_video_bot
+   $env:Path += ";C:\Users\carlos\AppData\Local\Python\pythoncore-3.14-64\Scripts"
+   git filter-repo --path "bot de crear videos programado con chat.pdf" --path "proyecto de aoutomatizacion de videos.pdf" --invert-paths --force
+   git remote add origin https://github.com/carlosjm009/automatizador-de-subida-de-tiktok.git
+   git push --force --all
+   git log --all --oneline -- "*.pdf"   # no debe devolver nada
+   ```
+
+   Queda decidir, antes de hacerlo público, si se publica este repositorio o uno nuevo con el historial
+   limpio (GitHub puede conservar un tiempo los commits antiguos accesibles por su hash).
 5. **Elegir una licencia** (decisión abierta, sección 7). Sin ella, el repositorio público no da permiso
    a nadie para usarlo.
 
@@ -320,7 +377,8 @@ es lo que tarda: unos 10–14 minutos para algo más de un minuto de vídeo.
   `temp_audio*` huérfanos a partir de 1 hora, y todo `assets/tmp/` de más de 1 día; no toca historias,
   `data/`, gameplays ni logs. 20 tests en `tests/test_cleanup.py` y 4 nuevos en `test_config.py`: los
   85 tests de `test_text_utils`, `test_splitting`, `test_config` y `test_cleanup` pasan en el entorno
-  de Claude (18/11). **Pendiente:** ejecutarlos en tu Windows, ver el `🧹` en el log tras un ciclo real
+  de Claude (18/11), y la suite completa (136 tests) pasó también en tu Windows (18/11).
+  **Pendiente:** ver el `🧹` en el log tras un ciclo real
   y decidir `CLEANUP_OUTPUT_DAYS` (los vídeos finales son lo que más ocupa: actívalo cuando ya los
   hayas subido). Posible ampliación: `assets/used_gameplays/` (gameplays agotados de cientos de MB).
 - **Hecho cuando:** tras varios ciclos, `assets/` deja de crecer indefinidamente.
@@ -383,8 +441,9 @@ Ordenadas dentro de cada área por valor aproximado.
 
 **Mantenimiento y repositorio**
 - **Licencia** del repositorio (ver decisiones abiertas, sección 7).
-- Los dos PDF de la raíz ya están excluidos por `*.pdf` en `.gitignore`; comprobar con los comandos de la
-  sección 2 que nunca se subieron y, si no aportan nada al repositorio, guardarlos fuera de él.
+- ~~Los dos PDF de la raíz~~ — hecho: se quitaron del repositorio (18/11) y de su historial (22/11) y
+  `*.pdf` sigue excluido en `.gitignore`. Solo se conservan en la copia de seguridad; guárdalos fuera del
+  repositorio.
 - Control de versiones del propio bot (número de versión y registro de cambios).
 - Cuando exista el .exe, publicarlo en **GitHub Releases** (no dentro del repositorio), con notas de
   versión y la suma SHA-256 del instalador.
@@ -505,6 +564,11 @@ Comprobado el 12/11:
 comportamiento (una variable nueva, otro valor por defecto), se actualizan `.env.example`, la tabla de
 la sección 5 de la guía y, si afecta al diseño, `docs/DESARROLLO.md`.
 
+**Actualizado el 22/11:** `GUIA_DE_USO.md` (tiempos de render medidos y qué hacer si `faster-whisper`
+falla, con su `traceback` y el límite `av<16`) y `docs/DESARROLLO.md` (limitaciones, decisión sobre el
+registro de errores del transcriptor y cómo reescribir el historial). `README.md` y `.env.example` ya
+están al día (limpieza automática, `CLEANUP_*`, `SHOW_PART_TITLE`, `RENDER_*`).
+
 **Pendiente de documentar** (cuando existan): el .exe y su instalador (Fase C) y la licencia elegida.
 
 ---
@@ -529,10 +593,11 @@ la sección 5 de la guía y, si afecta al diseño, `docs/DESARROLLO.md`.
 ## Orden sugerido
 
 1. ~~Confirmar que se puede volver a generar tras cancelar (P2)~~ — hecho el 15/11.
-2. Antes de hacer público el repositorio: revisar el historial de git y elegir licencia.
+2. Antes de hacer público el repositorio: ~~revisar y limpiar el historial~~ — hecho (revisado el 18/11 y
+   PDF eliminados el 22/11); **falta elegir licencia** y decidir si se publica este repositorio o uno nuevo.
 3. P3a/P3b: implementados el 15/11 y con una primera medición el 16/11 (ver sección 1); queda ver tamaño y calidad (medir
    con `RENDER_PRESET`/`RENDER_CRF`); si sigue lento, P3c.
-4. ~~P6 limpieza automática~~ — implementada el 18/11; falta probarla en Windows y decidir
+4. ~~P6 limpieza automática~~ — implementada y con tests en verde en Windows (18/11); falta ver un ciclo real y decidir
    `CLEANUP_OUTPUT_DAYS`.
 5. Fase A del .exe (preparar el código), después B–D.
 6. P5 (YouTube) cuando decidas publicar fuera de local.

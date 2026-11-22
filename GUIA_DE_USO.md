@@ -386,10 +386,15 @@ borran solos: revísalos de vez en cuando.
   salen imágenes (`storyboard`), es el problema del entorno JavaScript.
 - **No se puede iniciar TTS o descargar**: comprueba la conexión a Internet y revisa el mensaje en la
   pestaña **Ejecución** y en `logs/`.
-- **El montaje tarda mucho**: es normal sin GPU. Un vídeo de algo más de un minuto tarda unos 13-19
-  minutos en total; casi todo es el render, no Whisper.
+- **El montaje tarda mucho**: es normal sin GPU. En las mediciones del autor, un ciclo completo tarda
+  entre 6 y 9 segundos por cada segundo de vídeo (unos 25 minutos para 170 s de vídeo y unos 52 para
+  470 s con `RENDER_PRESET=veryfast`); casi todo es el render, no Whisper.
 - **Whisper tarda o falla**: la primera ejecución descarga el modelo; comprueba la conexión y el
   espacio disponible.
+- **`faster-whisper falló` en el log** (el bot sigue con `openai-whisper`, más lento): el log incluye el
+  traceback completo justo debajo del aviso. Si el error es `open() got an unexpected keyword argument
+  'metadata_errors'`, tienes una versión de PyAV (`av`) demasiado nueva; instala una compatible con
+  `.\.venv\Scripts\python.exe -m pip install --only-binary=:all: "av<16"` (`requirements.txt` ya la fija).
 - **No sale "Parte X/Y"**: si tu FFmpeg no incluye el filtro `drawtext`, el log lo avisa y las partes
   salen sin etiqueta. También puede estar desactivada con `SHOW_PART_LABEL=false`.
 - **La subida a YouTube falla**: comprueba `PUBLISH_PLATFORM`, las credenciales OAuth, la
