@@ -1,4 +1,4 @@
-# Hoja de ruta — Reddit Story Video Bot
+# Hoja de ruta — Vertical Story Video Creator
 
 > Documento vivo. Marca `[x]` cuando algo esté hecho. Las estimaciones de tiempo son
 > orientativas, no compromisos. Última revisión: 2026-11-22.
@@ -64,13 +64,16 @@
   **Hecho (22/11):** creado en GitHub, commit `6d2a399` y `main` subido
   (`origin` apunta ya al repo nuevo, 221 objetos, `git status -sb` limpio). Sigue **privado**. El repo
   antiguo `automatizador-de-subida-de-tiktok` sigue existiendo con los commits viejos: bórralo o déjalo
-  privado antes de hacer público el nuevo. **Falta:** la documentación sigue llamándose "Reddit Story Video
-  Bot" (decidir si se renombra) y que `GUIA_DE_USO.md` y `docs/DESARROLLO.md` mencionen la licencia.
+  privado antes de hacer público el nuevo. **Documentación renombrada y con la licencia (22/11):** `README.md`,
+  `GUIA_DE_USO.md`, `docs/DESARROLLO.md` y este documento usan ya "Vertical Story Video Creator" y
+  mencionan la GPL-3.0. **Falta:** renombrar en el código lo que aún diga "Reddit Story Video Bot" (título
+  de la ventana, avisos...). La tarea de Windows sigue llamándose `RedditVideoBot` y la carpeta local
+  `reddit_video_bot`; no hace falta cambiarlas.
 
 **Sigue pendiente de ciclos anteriores:** ver el `🧹` de la limpieza en el log de un ciclo real y decidir
 `CLEANUP_OUTPUT_DAYS` (P6); probar
-`probar_etiqueta_partes.py` con Impact y tu ffmpeg (P7); medir `RENDER_CRF=22` y valorar P3c; decidir el
-nombre del proyecto en la documentación y cuándo hacer público el repo nuevo.
+`probar_etiqueta_partes.py` con Impact y tu ffmpeg (P7); medir `RENDER_CRF=22` y valorar P3c; decidir cuándo hacer
+público el repo nuevo y renombrar el proyecto en el código (título de la ventana y similares).
 
 ### Hecho (8–11 de noviembre de 2026)
 
@@ -550,6 +553,7 @@ Resuelta el 12/11 con la **opción A** (reparto por función). Estado actual:
 | Instalación, requisitos, entradas, configuración, ejecución, programador, YouTube, archivos de estado y problemas | `GUIA_DE_USO.md` (manual único) |
 | Estructura, módulos, decisiones de diseño, algoritmo de troceado, tests y limitaciones | `docs/DESARROLLO.md` |
 | Estado y próximos pasos | `ROADMAP.md` |
+| Licencia y software de terceros | `LICENSE` (GPL-3.0) y `THIRD_PARTY_NOTICES.md` |
 | Referencia de variables del `.env` | `GUIA_DE_USO.md` (sección 5) y comentarios de `.env.example` |
 | Carpeta `data/` y carpeta de historias | `data/README.md` y `data/stories/README.md`, de pocas líneas y con enlace a la guía |
 
@@ -590,7 +594,8 @@ falla, con su `traceback` y el límite `av<16`) y `docs/DESARROLLO.md` (limitaci
 registro de errores del transcriptor y cómo reescribir el historial). `README.md` y `.env.example` ya
 están al día (limpieza automática, `CLEANUP_*`, `SHOW_PART_TITLE`, `RENDER_*`).
 
-**Pendiente de documentar** (cuando existan): el .exe y su instalador (Fase C) y la licencia elegida.
+**Pendiente de documentar** (cuando existan): el .exe y su instalador (Fase C). La licencia (GPL-3.0) y
+el nombre nuevo ya están documentados (22/11).
 
 ---
 
@@ -617,7 +622,7 @@ están al día (limpieza automática, `CLEANUP_*`, `SHOW_PART_TITLE`, `RENDER_*`
 1. ~~Confirmar que se puede volver a generar tras cancelar (P2)~~ — hecho el 15/11.
 2. Antes de hacer público el repositorio: ~~revisar y limpiar el historial~~ — hecho (revisado el 18/11 y
    PDF eliminados el 22/11); licencia elegida (GPL-3.0) y decidido publicar en un **repositorio nuevo**
-   (`vertical-story-video-creator`); creado y subido el 22/11 (commit `6d2a399`); falta decidir el nombre en la documentación y hacerlo público.
+   (`vertical-story-video-creator`); creado y subido el 22/11 (commit `6d2a399`); documentación renombrada; falta hacerlo público (y borrar o dejar privado el repo antiguo).
 3. P3a/P3b: implementados el 15/11 y con una primera medición el 16/11 (ver sección 1); queda ver tamaño y calidad (medir
    con `RENDER_PRESET`/`RENDER_CRF`); si sigue lento, P3c.
 4. ~~P6 limpieza automática~~ — implementada y con tests en verde en Windows (18/11); falta ver un ciclo real y decidir

@@ -27,7 +27,7 @@ ahí solo se registra y no cambia el código de salida.
 ## Estructura del repositorio
 
 ```
-reddit_video_bot/
+vertical-story-video-creator/
 ├── main.py                       # Orquestador del pipeline
 ├── config.py                     # Rutas, constantes, lectura del .env y validaciones
 ├── gui.py                        # Interfaz gráfica (Tkinter)
@@ -40,7 +40,7 @@ reddit_video_bot/
 ├── requirements.txt              # Dependencias (con rangos)
 ├── requirements.lock.txt         # Versiones exactas que funcionaron
 ├── .env.example                  # Plantilla de configuración
-├── README.md · GUIA_DE_USO.md · ROADMAP.md
+├── README.md · GUIA_DE_USO.md · ROADMAP.md · LICENSE · THIRD_PARTY_NOTICES.md
 ├── docs/DESARROLLO.md            # Este documento
 ├── modules/
 │   ├── story_loader.py           # Lee historias .txt y las archiva al terminar
@@ -181,6 +181,9 @@ publicación (necesitan ffmpeg o red), ni un ciclo completo del programador.
 - Los comentarios y mensajes de usuario están en español.
 - Mantén la lógica pura fuera de los módulos que importan MoviePy, Whisper o `config.py`, y añade tests.
 - Ejecuta `compileall` y los tests antes de abrir una propuesta de cambios.
+- Todo el código se distribuye bajo GPL-3.0 ([LICENSE](../LICENSE)): al enviar cambios aceptas que se
+  publiquen con esa licencia. Si añades una dependencia, comprueba que su licencia es compatible y anótala
+  en [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 - No subas `.env`, `data/` ni credenciales. El `.gitignore` está pensado para evitarlo, pero revisa
   `git status` antes de cada commit. Si algo se cuela en el historial, hay que reescribirlo con
   `git filter-repo` y forzar el push (el 22/11 se hizo así con dos PDF; el procedimiento está en la

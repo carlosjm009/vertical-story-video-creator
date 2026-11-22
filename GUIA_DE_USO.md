@@ -1,9 +1,9 @@
 # Guía de uso
 
-Manual de usuario de **Reddit Story Video Bot**. Para la estructura interna del código mira
+Manual de usuario de **Vertical Story Video Creator**. Para la estructura interna del código mira
 [docs/DESARROLLO.md](docs/DESARROLLO.md) y para lo que viene después, [ROADMAP.md](ROADMAP.md).
 
-Aunque el nombre conserva la referencia a Reddit, la aplicación no descarga historias de Reddit:
+El estilo se inspira en las "historias de Reddit", pero la aplicación no descarga nada de Reddit:
 procesa archivos de texto locales. La descarga automática se usa solo para obtener vídeos de
 gameplay de los canales de YouTube que configures.
 
@@ -416,3 +416,6 @@ borran solos: revísalos de vez en cuando.
 
 Los registros más recientes están en `logs/`. La interfaz muestra la salida de la ejecución actual;
 `data/run_status.json` conserva el último estado.
+
+Este programa se distribuye bajo la licencia GNU GPL versión 3 ([LICENSE](LICENSE)); las licencias del
+software de terceros que usa están en [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

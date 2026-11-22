@@ -1,10 +1,10 @@
-# Reddit Story Video Bot
+# Vertical Story Video Creator
 
 Convierte historias escritas en vídeos verticales (9:16, 1080×1920) estilo "Reddit Stories" para
 TikTok, YouTube Shorts o Instagram Reels: narración con voz sintética, gameplay de fondo y
 subtítulos palabra por palabra.
 
-> A pesar del nombre, **no descarga nada de Reddit**: las historias son archivos `.txt` que tú
+> El estilo se inspira en las "historias de Reddit", pero **no descarga nada de Reddit**: las historias son archivos `.txt` que tú
 > colocas en `data/stories/`. La descarga automática solo se usa para conseguir vídeos de gameplay
 > de los canales de YouTube que configures.
 
