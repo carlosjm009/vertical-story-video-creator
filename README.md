@@ -61,7 +61,7 @@ Por defecto los vídeos se dejan en `assets/output/` y no se sube nada a ninguna
 
 ## Licencia
 
-Copyright (C) 2026 Carlos J. M.
+Copyright (C) 2026 Carlos Jiménez Martín
 
 Este programa es software libre: puedes redistribuirlo y modificarlo bajo los términos de la licencia
 [GNU GPL versión 3](LICENSE). Se distribuye sin ninguna garantía. Las licencias del software de

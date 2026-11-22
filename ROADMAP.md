@@ -58,15 +58,19 @@
 - [x] **Licencia elegida (22/11): GPL-3.0** (el usuario no quiere que el código se pueda privatizar). Hecho:
   `LICENSE` (texto oficial, 35 149 bytes), `THIRD_PARTY_NOTICES.md` (licencias de las 80 dependencias según
   `pip-licenses`: ninguna choca con GPL-3.0 por sus metadatos) y apartado *Licencia* en `README.md`
-  (copyright "Carlos J. M.", valido por ahora). **Pendiente de comprobar antes del .exe:** la licencia del
+  (copyright "Carlos Jiménez Martín", nombre completo elegido por el usuario). **Pendiente de comprobar antes del .exe:** la licencia del
   ffmpeg que incluye `imageio-ffmpeg`, la de los modelos de Whisper y la de `regex` (CNRI-Python).
 - [x] **Repositorio nuevo decidido (22/11):** `vertical-story-video-creator` (privado y vacío al crearlo).
-  Pendiente: crearlo en GitHub, hacer commit, cambiar `origin` y subir `main`.
+  **Hecho (22/11):** creado en GitHub, commit `6d2a399` y `main` subido
+  (`origin` apunta ya al repo nuevo, 221 objetos, `git status -sb` limpio). Sigue **privado**. El repo
+  antiguo `automatizador-de-subida-de-tiktok` sigue existiendo con los commits viejos: bórralo o déjalo
+  privado antes de hacer público el nuevo. **Falta:** la documentación sigue llamándose "Reddit Story Video
+  Bot" (decidir si se renombra) y que `GUIA_DE_USO.md` y `docs/DESARROLLO.md` mencionen la licencia.
 
 **Sigue pendiente de ciclos anteriores:** ver el `🧹` de la limpieza en el log de un ciclo real y decidir
 `CLEANUP_OUTPUT_DAYS` (P6); probar
-`probar_etiqueta_partes.py` con Impact y tu ffmpeg (P7); medir `RENDER_CRF=22` y valorar P3c; crear el
-repositorio nuevo y subirlo (licencia ya elegida: GPL-3.0).
+`probar_etiqueta_partes.py` con Impact y tu ffmpeg (P7); medir `RENDER_CRF=22` y valorar P3c; decidir el
+nombre del proyecto en la documentación y cuándo hacer público el repo nuevo.
 
 ### Hecho (8–11 de noviembre de 2026)
 
@@ -600,7 +604,7 @@ están al día (limpieza automática, `CLEANUP_*`, `SHOW_PART_TITLE`, `RENDER_*`
 | 4 | **Por ahora solo publicación local** | `PUBLISH_PLATFORM=local` es el valor por defecto y P5 queda aparcado |
 | 5 | **Documentación: opción A** | Hecho (sección 6) |
 | 6 | **Conservar el motor antiguo (MoviePy)** durante la transición del render | `RENDER_ENGINE=moviepy\|ffmpeg` en P3c |
-| 7 | **Licencia GPL-3.0** y **repositorio nuevo** `vertical-story-video-creator` (22/11) | Nadie puede cerrar el código al repartirlo; compatible con repartir FFmpeg. Falta crear el repo y comprobar las licencias de los binarios y modelos antes del .exe |
+| 7 | **Licencia GPL-3.0** y **repositorio nuevo** `vertical-story-video-creator` (22/11) | Nadie puede cerrar el código al repartirlo; compatible con repartir FFmpeg. Repo creado y subido (22/11); falta comprobar las licencias de los binarios y modelos antes del .exe |
 
 ### Abiertas
 
@@ -613,7 +617,7 @@ están al día (limpieza automática, `CLEANUP_*`, `SHOW_PART_TITLE`, `RENDER_*`
 1. ~~Confirmar que se puede volver a generar tras cancelar (P2)~~ — hecho el 15/11.
 2. Antes de hacer público el repositorio: ~~revisar y limpiar el historial~~ — hecho (revisado el 18/11 y
    PDF eliminados el 22/11); licencia elegida (GPL-3.0) y decidido publicar en un **repositorio nuevo**
-   (`vertical-story-video-creator`); falta crearlo y subir el historial limpio.
+   (`vertical-story-video-creator`); creado y subido el 22/11 (commit `6d2a399`); falta decidir el nombre en la documentación y hacerlo público.
 3. P3a/P3b: implementados el 15/11 y con una primera medición el 16/11 (ver sección 1); queda ver tamaño y calidad (medir
    con `RENDER_PRESET`/`RENDER_CRF`); si sigue lento, P3c.
 4. ~~P6 limpieza automática~~ — implementada y con tests en verde en Windows (18/11); falta ver un ciclo real y decidir
