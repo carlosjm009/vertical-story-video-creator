@@ -58,3 +58,11 @@ Por defecto los vídeos se dejan en `assets/output/` y no se sube nada a ninguna
   personas o repetitivo puede incumplir las políticas de cada plataforma.
 - Este proyecto no está afiliado a Reddit, YouTube, TikTok ni Microsoft. `edge-tts` usa un servicio
   de Microsoft no oficial que puede cambiar o dejar de funcionar.
+
+## Licencia
+
+Copyright (C) 2026 Carlos J. M.
+
+Este programa es software libre: puedes redistribuirlo y modificarlo bajo los términos de la licencia
+[GNU GPL versión 3](LICENSE). Se distribuye sin ninguna garantía. Las licencias del software de
+terceros que usa están resumidas en [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

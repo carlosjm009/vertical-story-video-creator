@@ -47,9 +47,26 @@
 - **Avisos "LF will be replaced by CRLF" al hacer `git add`:** son normales en Windows y no hay que
   hacer nada.
 
+- [x] **Push confirmado (22/11):** `git push --set-upstream origin main` subió `cf9dcc5` (documentación y
+  `exc_info=True`). `HEAD` y `origin/main` coinciden, `git status -sb` limpio y
+  `git log --all --oneline -- "*.pdf"` sin resultados.
+- [x] **`.env` revisado (22/11):** tiene `SINGLE_VIDEO_MAX_SECONDS=70` y `PART_MAX_SECONDS=70` (no los 90 por
+  defecto), lo que explica las partes de ~67 s del ciclo del 16/11. `PART_MIN_SECONDS=45` es correcto. No
+  define `CLEANUP_*` ni `RENDER_*`, así que rigen los valores por defecto (`CLEANUP_DAYS=14`,
+  `CLEANUP_OUTPUT_DAYS=0`, `RENDER_PRESET=veryfast`, `RENDER_CRF=18`). **Decidido (22/11):** el usuario
+  mantiene 70 s (`SINGLE_VIDEO_MAX_SECONDS=70`, `PART_MAX_SECONDS=70`); el `.env` no cambia.
+- [x] **Licencia elegida (22/11): GPL-3.0** (el usuario no quiere que el código se pueda privatizar). Hecho:
+  `LICENSE` (texto oficial, 35 149 bytes), `THIRD_PARTY_NOTICES.md` (licencias de las 80 dependencias según
+  `pip-licenses`: ninguna choca con GPL-3.0 por sus metadatos) y apartado *Licencia* en `README.md`
+  (copyright "Carlos J. M.", valido por ahora). **Pendiente de comprobar antes del .exe:** la licencia del
+  ffmpeg que incluye `imageio-ffmpeg`, la de los modelos de Whisper y la de `regex` (CNRI-Python).
+- [x] **Repositorio nuevo decidido (22/11):** `vertical-story-video-creator` (privado y vacío al crearlo).
+  Pendiente: crearlo en GitHub, hacer commit, cambiar `origin` y subir `main`.
+
 **Sigue pendiente de ciclos anteriores:** ver el `🧹` de la limpieza en el log de un ciclo real y decidir
-`CLEANUP_OUTPUT_DAYS` (P6); revisar `PART_MAX_SECONDS` en el `.env`; probar `probar_etiqueta_partes.py`
-con Impact y tu ffmpeg (P7); medir `RENDER_CRF=22` y valorar P3c; elegir licencia.
+`CLEANUP_OUTPUT_DAYS` (P6); probar
+`probar_etiqueta_partes.py` con Impact y tu ffmpeg (P7); medir `RENDER_CRF=22` y valorar P3c; crear el
+repositorio nuevo y subirlo (licencia ya elegida: GPL-3.0).
 
 ### Hecho (8–11 de noviembre de 2026)
 
@@ -155,9 +172,9 @@ Según el log de ese ciclo (historia «En el que el marido de OOP…», 468,5 s 
   troceado es unas 3 veces más rápido por segundo de vídeo, pero el render maestro solo mejora ≈13 %, así
   que el cuello de botella es MoviePy componiendo los fotogramas y no x264. Eso refuerza P3c (ffmpeg
   directo) frente a seguir ajustando el preset. Falta probar `RENDER_CRF=22` y comparar tamaños.
-- [ ] **Por comprobar:** con `PART_MAX_SECONDS=90`, 468,5 s darían 6 partes y salieron 7 de ≈67 s, lo que
-  sugiere que el `.env` tiene un `PART_MAX_SECONDS` de entre 69 y 78. Revisar con
-  `Select-String -Path .env -Pattern 'PART_|SINGLE_'`.
+- [x] **Resuelto (22/11):** con `PART_MAX_SECONDS=90`, 468,5 s darían 6 partes y salieron 7 de ≈67 s porque
+  el `.env` tenía `PART_MAX_SECONDS=70` (y `SINGLE_VIDEO_MAX_SECONDS=70`). El troceado funcionaba bien;
+  era configuración. El usuario decidió mantener 70 s (22/11).
 - **Fondo agotado:** el gameplay llegó a 600,0 s de 600,0 s y el tramo (429,3 s) fue más corto que el audio,
   así que se repitió ≈39 s en bucle. El próximo ciclo archivará ese vídeo y descargará otro (necesita red y
   Deno).
@@ -262,9 +279,9 @@ logs del 12/11 cubren casi toda la comprobación manual; queda lo siguiente:
    git log --all --oneline -- "*.pdf"   # no debe devolver nada
    ```
 
-   Queda decidir, antes de hacerlo público, si se publica este repositorio o uno nuevo con el historial
+   Decidido el 22/11: se publica un repositorio nuevo con el historial
    limpio (GitHub puede conservar un tiempo los commits antiguos accesibles por su hash).
-5. **Elegir una licencia** (decisión abierta, sección 7). Sin ella, el repositorio público no da permiso
+5. ~~**Elegir una licencia**~~ — **decidida el 22/11: GPL-3.0** (decisión 7). Sin ella, el repositorio público no da permiso
    a nadie para usarlo.
 
 ---
@@ -578,15 +595,16 @@ están al día (limpieza automática, `CLEANUP_*`, `SHOW_PART_TITLE`, `RENDER_*`
 | # | Decisión | Consecuencia |
 |---|---|---|
 | 1 | **El .exe se reparte.** El repositorio, hoy privado, se hará público y cualquiera que lo encuentre deberá poder descargarlo y usarlo | Se aplican las fases A–D de la sección 5, hay que resolver la licencia, la fuente y FFmpeg, y publicar en GitHub Releases |
-| 2 | **Duración:** un vídeo de 89 s se sube entero; si no cabe, se parte en partes de **mínimo 45 s**. Depende del número de caracteres de la historia | Ya es la configuración por defecto (90/45/90). Falta probar partes más largas en YouTube (P4) |
+| 2 | **Duración:** un vídeo de 89 s se sube entero; si no cabe, se parte en partes de **mínimo 45 s**. Depende del número de caracteres de la historia | Por defecto es 90/45/90, pero el usuario usa **70/45/70** en su `.env` (decidido el 22/11). Falta probar partes más largas en YouTube (P4) |
 | 3 | **El programador tendrá las dos opciones:** ventana abierta y tarea de Windows | Ya existen las dos (`run_scheduler.py` y `instalar_tarea_programada.ps1`); la guía las documenta. Con el .exe, la tarea apuntará al ejecutable (C2) |
 | 4 | **Por ahora solo publicación local** | `PUBLISH_PLATFORM=local` es el valor por defecto y P5 queda aparcado |
 | 5 | **Documentación: opción A** | Hecho (sección 6) |
 | 6 | **Conservar el motor antiguo (MoviePy)** durante la transición del render | `RENDER_ENGINE=moviepy\|ffmpeg` en P3c |
+| 7 | **Licencia GPL-3.0** y **repositorio nuevo** `vertical-story-video-creator` (22/11) | Nadie puede cerrar el código al repartirlo; compatible con repartir FFmpeg. Falta crear el repo y comprobar las licencias de los binarios y modelos antes del .exe |
 
 ### Abiertas
 
-- **¿Qué licencia tendrá el proyecto?** (MIT, Apache 2.0, GPL...). Sin licencia, el código es público pero
+- ~~**¿Qué licencia tendrá el proyecto?**~~ **Resuelta el 22/11: GPL-3.0.** Texto original: sin licencia, el código es público pero
   nadie tiene permiso para reutilizarlo ni redistribuirlo. Si se reparte FFmpeg con x264 dentro del .exe,
   la GPL de FFmpeg condiciona qué licencias son cómodas de combinar: conviene decidirlo antes de la Fase B.
 
@@ -594,7 +612,8 @@ están al día (limpieza automática, `CLEANUP_*`, `SHOW_PART_TITLE`, `RENDER_*`
 
 1. ~~Confirmar que se puede volver a generar tras cancelar (P2)~~ — hecho el 15/11.
 2. Antes de hacer público el repositorio: ~~revisar y limpiar el historial~~ — hecho (revisado el 18/11 y
-   PDF eliminados el 22/11); **falta elegir licencia** y decidir si se publica este repositorio o uno nuevo.
+   PDF eliminados el 22/11); licencia elegida (GPL-3.0) y decidido publicar en un **repositorio nuevo**
+   (`vertical-story-video-creator`); falta crearlo y subir el historial limpio.
 3. P3a/P3b: implementados el 15/11 y con una primera medición el 16/11 (ver sección 1); queda ver tamaño y calidad (medir
    con `RENDER_PRESET`/`RENDER_CRF`); si sigue lento, P3c.
 4. ~~P6 limpieza automática~~ — implementada y con tests en verde en Windows (18/11); falta ver un ciclo real y decidir
