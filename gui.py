@@ -1,6 +1,6 @@
 """
 gui.py
-Interfaz gráfica simple para el Reddit Story Video Bot.
+Interfaz gráfica simple para Vertical Story Video Creator.
 Usa Tkinter (viene con Python, sin dependencias extra).
 """
 
@@ -65,7 +65,7 @@ def _safe_filename(title: str) -> str:
 class RedditBotGUI:
     def __init__(self, root: tk.Tk):
         self.root = root
-        self.root.title("Reddit Story Video Bot")
+        self.root.title("Vertical Story Video Creator")
         self.root.geometry("900x650")
         self.root.minsize(800, 550)
 
@@ -603,10 +603,12 @@ class RedditBotGUI:
     def show_about(self):
         messagebox.showinfo(
             "Acerca de",
-            "Reddit Story Video Bot\n\n"
+            "Vertical Story Video Creator\n\n"
             "Genera vídeos verticales estilo TikTok/Shorts\n"
             "con historias narradas y gameplay de fondo.\n\n"
-            "Versión 1.0",
+            "Versión 1.0\n"
+            "Copyright (C) 2026 Carlos Jiménez Martín\n"
+            "Licencia GNU GPL versión 3 (ver el archivo LICENSE).",
         )
 
     def on_closing(self):
