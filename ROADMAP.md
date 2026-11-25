@@ -66,14 +66,20 @@
   antiguo `automatizador-de-subida-de-tiktok` sigue existiendo con los commits viejos: bórralo o déjalo
   privado antes de hacer público el nuevo. **Documentación renombrada y con la licencia (22/11):** `README.md`,
   `GUIA_DE_USO.md`, `docs/DESARROLLO.md` y este documento usan ya "Vertical Story Video Creator" y
-  mencionan la GPL-3.0. **Falta:** renombrar en el código lo que aún diga "Reddit Story Video Bot" (título
-  de la ventana, avisos...). La tarea de Windows sigue llamándose `RedditVideoBot` y la carpeta local
-  `reddit_video_bot`; no hace falta cambiarlas.
+  mencionan la GPL-3.0. Documentación subida (commit `255d316`).
+  **Nombre en el código (22/11):** `gui.py` (docstring, título de la ventana y "Acerca de", que ahora
+  muestra el copyright y la GPL-3.0) y `modules/notifier.py` (`APP_TITLE`) usan el nombre nuevo.
+  **Comprobado por Claude en Linux (25/11, clon de `255d316` + los mismos cambios):** `compileall` sin
+  errores, 136 tests OK (sin omitidos: el de enlaces simbólicos sí corre en Linux) y ningún "Reddit Story
+  Video Bot"/"Reddit Video Bot" en `.py`, `.bat`, `.ps1` ni `.env.example`. No se pudo probar la GUI (sin
+  Tkinter en ese entorno). **Falta probar por tu lado:** abrir la GUI y ver el título y *Ayuda > Acerca de*, y una notificación de
+  Windows (por ejemplo `run_scheduler.py --once`). La tarea de Windows sigue llamándose `RedditVideoBot` y la
+  carpeta local `reddit_video_bot`; no hace falta cambiarlas.
 
 **Sigue pendiente de ciclos anteriores:** ver el `🧹` de la limpieza en el log de un ciclo real y decidir
 `CLEANUP_OUTPUT_DAYS` (P6); probar
 `probar_etiqueta_partes.py` con Impact y tu ffmpeg (P7); medir `RENDER_CRF=22` y valorar P3c; decidir cuándo hacer
-público el repo nuevo y renombrar el proyecto en el código (título de la ventana y similares).
+público el repo nuevo (y borrar o dejar privado el antiguo).
 
 ### Hecho (8–11 de noviembre de 2026)
 

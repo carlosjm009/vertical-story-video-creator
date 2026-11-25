@@ -19,7 +19,7 @@ from urllib.parse import urlparse
 
 logger = logging.getLogger("scheduler.notifier")
 
-APP_TITLE = "Reddit Video Bot"
+APP_TITLE = "Vertical Story Video Creator"
 
 # El texto llega por variables de entorno (no se pega en el script) para evitar
 # problemas de comillas y caracteres especiales en PowerShell.
