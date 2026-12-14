@@ -41,7 +41,8 @@ Convierte una historia local en uno o varios vídeos verticales:
    ([sección 7](#7-cómo-se-trocean-los-vídeos)).
 8. Publica: en modo `local` solo registra la ruta del archivo; en modo `youtube` sube cada parte.
 9. Mueve la historia a `data/stories/usadas/` y la anota en el historial.
-10. Al terminar, borra los archivos viejos de `assets/` ([sección 9](#9-carpetas-y-archivos-de-estado)).
+10. Al terminar, mueve a `assets/usadas/` los audios, los maestros huérfanos y los temporales antiguos;
+    no se borra nada automáticamente ([sección 9](#9-carpetas-y-archivos-de-estado)).
 
 Los registros diarios se escriben en `logs/`. El estado de la última ejecución se guarda en
 `data/run_status.json` (`running`, `completed`, `failed` o `cancelled`).

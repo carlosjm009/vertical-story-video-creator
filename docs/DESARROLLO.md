@@ -180,7 +180,7 @@ Siempre con el Python del entorno virtual: `config.py` necesita `python-dotenv`.
 | `test_story_loader.py` | Elegir la siguiente historia, título generado, codificaciones, archivado sin sobrescribir e historial |
 | `test_scheduler.py` | `_is_due`, `_next_run_text` y `check_and_run` (con pipeline ocupado, avisos y estado simulados) |
 | `test_config.py` | `validate_backend_settings`, lectura de variables y `save_env_config` (sobre un directorio temporal) |
-| `test_cleanup.py` | Qué borra y qué respeta la limpieza (audios, maestros, vídeos finales, temporales, enlaces simbólicos y errores al borrar), sobre carpetas temporales |
+| `test_cleanup.py` | Qué se archiva y qué se respeta (audios, maestros, vídeos finales, temporales, enlaces simbólicos), y el vaciado confirmado de `usadas/`; sobre carpetas temporales |
 | `test_pipeline_lock.py` | Exclusión entre procesos, información del dueño y liberación automática al morir el proceso que tenía el candado |
 
 Todos trabajan sobre carpetas temporales o con las funciones externas simuladas: no tocan `data/`
