@@ -162,7 +162,10 @@ def publish_video(video_path: str, platform: str = "local", title: str = "Histor
 
     if not YOUTUBE_CLIENT_SECRETS_FILE.exists():
         logger.warning(f"⚠️ Falta {YOUTUBE_CLIENT_SECRETS_FILE} para publicar en YouTube.")
-        logger.warning("   Genera el archivo desde Google Cloud Console y vuelve a intentarlo (ver data/README.md).")
+        logger.warning(
+            "   Genera el archivo desde Google Cloud Console y vuelve a intentarlo "
+            "(ver GUIA_DE_USO.md, sección 8)."
+        )
         _record(video_path, platform, title, video_path, "missing_client_secrets")
         return PublishResult(False, video_path)
 
