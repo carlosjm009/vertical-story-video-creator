@@ -501,6 +501,8 @@ class RedditBotGUI:
             self.process_running = False
             self.root.after(0, self._reset_ui)
             self.root.after(0, self.refresh_story_lists)  # La historia usada pasa de pendientes a usadas
+            self.root.after(0, self._refresh_used_summary)
+            self.root.after(0, self._refresh_final_videos)
 
     def _append_log(self, text: str):
         """Añade una línea al log con colores según el nivel."""
@@ -585,10 +587,29 @@ class RedditBotGUI:
     # ========================================================
 
     def build_files_tab(self):
-        frame = ttk.Frame(self.tab_files)
-        frame.pack(fill="both", expand=True, padx=10, pady=10)
+        canvas = tk.Canvas(self.tab_files, highlightthickness=0)
+        scrollbar = ttk.Scrollbar(self.tab_files, orient="vertical", command=canvas.yview)
+        frame = ttk.Frame(canvas)
+        frame_id = canvas.create_window((0, 0), window=frame, anchor="nw")
 
-        ttk.Label(frame, text="Accesos rápidos a carpetas del proyecto:", font=("Segoe UI", 11)).pack(anchor="w", pady=(0, 10))
+        frame.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
+        canvas.bind("<Configure>", lambda e: canvas.itemconfigure(frame_id, width=e.width))
+        canvas.configure(yscrollcommand=scrollbar.set)
+        canvas.pack(side="left", fill="both", expand=True)
+        scrollbar.pack(side="right", fill="y")
+
+        def _on_mousewheel(event):
+            canvas.yview_scroll(int(-1 * (event.delta / 120)), "units")
+
+        canvas.bind("<Enter>", lambda e: canvas.bind_all("<MouseWheel>", _on_mousewheel))
+        canvas.bind("<Leave>", lambda e: canvas.unbind_all("<MouseWheel>"))
+
+        content = ttk.Frame(frame)
+        content.pack(fill="both", expand=True, padx=10, pady=10)
+
+        ttk.Label(content, text="Accesos rápidos a carpetas del proyecto:", font=("Segoe UI", 11)).pack(
+            anchor="w", pady=(0, 10)
+        )
 
         folders = [
             ("📖 Historias pendientes", STORIES_DIR),
@@ -596,17 +617,20 @@ class RedditBotGUI:
             ("🎬 Gameplays", GAMEPLAY_DIR),
             ("🎥 Vídeos generados (output)", OUTPUT_DIR),
             ("🔊 Audios generados", AUDIO_DIR),
+            ("📦 Archivos archivados (usadas)", USED_DIR),
             ("📦 Gameplays usados", USED_GAMEPLAY_DIR),
             ("📋 Logs", LOG_DIR),
             ("📁 Raíz del proyecto", BASE_DIR),
         ]
 
         for label, path in folders:
-            row = ttk.Frame(frame)
+            row = ttk.Frame(content)
             row.pack(fill="x", pady=2)
 
             ttk.Label(row, text=label, width=30, anchor="w").pack(side="left")
-            ttk.Label(row, text=str(path), foreground="gray").pack(side="left", fill="x", expand=True, padx=5)
+            ttk.Label(row, text=str(path), foreground="gray", wraplength=400, anchor="w").pack(
+                side="left", fill="x", expand=True, padx=5
+            )
             ttk.Button(
                 row,
                 text="📂 Abrir",
@@ -615,7 +639,7 @@ class RedditBotGUI:
             ).pack(side="right")
 
         # --- Carpeta usadas (lo que el ciclo movió para que el usuario decida cuándo borrar) ---
-        used_label_frame = ttk.LabelFrame(frame, text=f"📦 Carpeta usadas (assets/{USED_DIR_NAME}/)", padding=10)
+        used_label_frame = ttk.LabelFrame(content, text=f"📦 Carpeta usadas (assets/{USED_DIR_NAME}/)", padding=10)
         used_label_frame.pack(fill="x", padx=10, pady=(15, 5))
 
         self.used_summary_var = tk.StringVar(value="Cargando...")
@@ -638,7 +662,7 @@ class RedditBotGUI:
         self.used_breakdown_text.pack(fill="x", padx=2, pady=(0, 5))
 
         # --- Vídeos finales para marcar como subidos ---
-        videos_label_frame = ttk.LabelFrame(frame, text="🎬 Vídeos finales (marcar como subidos)", padding=10)
+        videos_label_frame = ttk.LabelFrame(content, text="🎬 Vídeos finales (marcar como subidos)", padding=10)
         videos_label_frame.pack(fill="both", expand=True, padx=10, pady=(5, 10))
 
         ttk.Label(
@@ -650,7 +674,11 @@ class RedditBotGUI:
         videos_list_frame.pack(fill="both", expand=True, padx=5, pady=5)
 
         self.videos_listbox = tk.Listbox(
-            videos_list_frame, font=("Consolas", 10), exportselection=False, height=8
+            videos_list_frame,
+            font=("Consolas", 10),
+            exportselection=False,
+            height=8,
+            selectmode=tk.EXTENDED,
         )
         scroll_v = ttk.Scrollbar(videos_list_frame, orient="vertical", command=self.videos_listbox.yview)
         scroll_v.pack(side="right", fill="y")
@@ -662,7 +690,7 @@ class RedditBotGUI:
         ttk.Button(videos_btns, text="🔄 Refrescar lista", command=self._refresh_final_videos).pack(side="left", padx=2)
         ttk.Button(
             videos_btns,
-            text="✅ Marcar seleccionado como subido",
+            text="✅ Marcar seleccionados como subidos",
             command=self._mark_video_as_used,
         ).pack(side="left", padx=2)
 
@@ -748,7 +776,7 @@ class RedditBotGUI:
             messagebox.showinfo("Hecho", report.summary())
             self._refresh_used_summary()
         except Exception as e:
-            messagebox.showerror("Error", f"No se pudo vaciar usada/: {e}")
+            messagebox.showerror("Error", f"No se pudo vaciar usadas/: {e}")
 
     # ------------------------------------------------------------
     #  VÍDEOS FINALES (marcar como subidos)
@@ -776,29 +804,35 @@ class RedditBotGUI:
             self.videos_listbox.insert(tk.END, f"{v.name}  ({size})")
 
     def _mark_video_as_used(self):
-        """Mueve el vídeo seleccionado de output/ a usadas/videos/."""
+        """Mueve los vídeos seleccionados de output/ a usadas/videos/."""
         sel = self.videos_listbox.curselection()
         if not sel or not hasattr(self, "final_videos"):
             messagebox.showwarning("Seleccionar", "Selecciona un vídeo de la lista.")
             return
-        idx = sel[0]
-        if idx >= len(self.final_videos):
+        videos = [self.final_videos[idx] for idx in sel if idx < len(self.final_videos)]
+        if not videos:
+            messagebox.showwarning("Seleccionar", "Selecciona vídeos válidos de la lista.")
             return
-        video = self.final_videos[idx]
+
+        names = "\n".join(f"  • {video.name}" for video in videos)
         if not messagebox.askyesno(
-            "Confirmar", f"¿Marcar '{video.name}' como subido?\nSe moverá a usadas/videos/."
+            "Confirmar",
+            f"¿Marcar {len(videos)} vídeo(s) como subidos?\n\n{names}\n\nSe moverán a usadas/videos/.",
         ):
             return
         try:
-            report = mark_outputs_as_used([video], OUTPUT_DIR, USED_DIR)
+            report = mark_outputs_as_used(videos, OUTPUT_DIR, USED_DIR)
             if report.errors:
                 messagebox.showerror("Error", "\n".join(report.errors))
             else:
-                messagebox.showinfo("Hecho", f"'{video.name}' movido a usadas/videos/.")
-                self._refresh_final_videos()
-                self._refresh_used_summary()
+                messagebox.showinfo(
+                    "Hecho",
+                    f"{len(report.moved)} vídeo(s) movido(s) a usadas/videos/.",
+                )
+            self._refresh_final_videos()
+            self._refresh_used_summary()
         except Exception as e:
-            messagebox.showerror("Error", f"No se pudo mover el vídeo: {e}")
+            messagebox.showerror("Error", f"No se pudieron mover los vídeos: {e}")
 
     # ========================================================
     #  MÉTODOS AUXILIARES
