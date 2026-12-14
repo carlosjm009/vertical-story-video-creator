@@ -93,7 +93,7 @@ vertical-story-video-creator/
 | `google-auth-oauthlib` | Apache 2.0 | ✅ Sí | Solo para YouTube |
 | `google-auth-httplib2` | Apache 2.0 | ✅ Sí | Solo para YouTube |
 | `tkinter` (estándar) | PSF | ✅ Sí | Interfaz gráfica |
-| `av` (PyAV) | **GPL** (wheels PyPI) | ⚠️ Riesgo | Las wheels de PyPI son GPL; evita incluirlas en el instalador cerrado |
+| `av` (PyAV) | BSD-3-Clause | ✅ Sí | La licencia de `av 15.1.0` se verificó en la instalación actual |
 
 **FFmpeg (ejecutable externo):** GPL/LGPL. La app solo lo llama como proceso externo; no lo distribuyas dentro del instalador/.exe para no heredar su licencia.
 

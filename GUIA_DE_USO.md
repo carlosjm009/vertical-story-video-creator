@@ -430,9 +430,9 @@ modificar, vender y distribuir el programa sin tener que publicar tu propio cód
 ### Qué tienes que tener en cuenta si quieres vender la app
 
 - **Código tuyo:** bajo MIT, puedes venderlo como software cerrado (`.exe` sin código fuente).
-- **PyAV (`av`) y FFmpeg:** no los incluyas dentro de tu instalador cerrado. Las wheels de PyPI de PyAV
-  son **GPL** y FFmpeg es GPL/LGPL. La app solo llama a FFmpeg como programa externo; que el usuario lo
-  instale por su cuenta y lo ponga en el `PATH`.
+- **PyAV (`av`) y FFmpeg:** `av 15.1.0` tiene licencia BSD-3-Clause. Si incluyes una wheel, comprueba
+  también las licencias de las bibliotecas FFmpeg que pueda contener. FFmpeg es GPL/LGPL según la
+  compilación; la app puede usarlo como programa externo instalado por el usuario en el `PATH`.
 - **edge-tts:** usa el servicio de voz de Microsoft. Si vendes la app, informa a tus clientes de que el
   audio se envía a los servidores de Microsoft para generar la voz.
 - **YouTube API:** si activas `PUBLISH_PLATFORM=youtube`, estás sujeto a las condiciones de Google y a su

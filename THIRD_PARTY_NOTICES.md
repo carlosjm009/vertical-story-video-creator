@@ -12,15 +12,17 @@ ver `ROADMAP.md`, sección 5).
 ## Dependencias de Python
 
 **Permisivas (MIT, BSD, PSF, Unlicense, MIT-0, MIT-CMU y similares):** ImageIO, Jinja2, MarkupSafe,
-PyYAML, aiohappyeyeballs, anyio, attrs, av, cffi, charset-normalizer, click, colorama, ctranslate2,
+PyYAML, aiohappyeyeballs, anyio, attrs, cffi, charset-normalizer, click, colorama, ctranslate2,
 decorator, faster-whisper, filelock, fsspec, future, h11, httpcore2, httplib2, httpx2, idna,
 imageio-ffmpeg (el paquete; ver el apartado de FFmpeg), more-itertools, moviepy, mpmath, networkx, numba,
 numpy, oauthlib, onnxruntime, openai-whisper, pillow, proglog, protobuf, pyasn1, pyasn1_modules,
 pycparser, pyparsing, python-dotenv, requests-oauthlib, sympy, tabulate, tiktoken, truststore,
 typing_extensions, urllib3, yt-dlp (Unlicense).
 
-**Apache-2.0 (o doble licencia con Apache-2.0):** aiohttp, aiosignal, cryptography, ffmpeg-python,
-flatbuffers, frozenlist, google-api-core, google-api-python-client, google-auth, google-auth-httplib2,
+**BSD-3-Clause:** `av` (PyAV 15.1.0; licencia verificada en el archivo `LICENSE.txt` de la instalación).
+
+**Apache-2.0 (o doble licencia con Apache-2.0):** aiohttp, aiosignal, cryptography, flatbuffers,
+frozenlist, google-api-core, google-api-python-client, google-auth, google-auth-httplib2,
 google-auth-oauthlib, googleapis-common-protos, hf-xet, huggingface_hub, llvmlite, multidict, packaging,
 propcache, proto-plus, regex (Apache-2.0 y CNRI-Python), requests, tokenizers, torch (varias licencias
 permisivas), uritemplate, yarl.
@@ -40,6 +42,4 @@ permisivas), uritemplate, yarl.
   libre.
 - **Servicios externos.** `edge-tts` y `yt-dlp` usan servicios de Microsoft y YouTube cuyas condiciones de
   uso son independientes de estas licencias.
-- **`av` (PyAV):** las wheels publicadas en PyPI se distribuyen bajo GPL (no BSD). Si vas a cerrar el código
-  del `.exe`, evita incluir estas wheels o reemplaza `faster-whisper`/`av` por otra forma de transcripción.
 

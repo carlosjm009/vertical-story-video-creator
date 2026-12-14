@@ -51,30 +51,31 @@
   `exc_info=True`). `HEAD` y `origin/main` coinciden, `git status -sb` limpio y
   `git log --all --oneline -- "*.pdf"` sin resultados.
 - [x] **`.env` revisado (22/11):** tiene `SINGLE_VIDEO_MAX_SECONDS=70` y `PART_MAX_SECONDS=70` (no los 90 por
-  defecto), lo que explica las partes de ~67 s del ciclo del 16/11. `PART_MIN_SECONDS=45` es correcto. No
-  define `CLEANUP_*` ni `RENDER_*`, así que rigen los valores por defecto (`CLEANUP_DAYS=14`,
-  `CLEANUP_OUTPUT_DAYS=0`, `RENDER_PRESET=veryfast`, `RENDER_CRF=18`). **Decidido (22/11):** el usuario
+  defecto), lo que explica las partes de ~67 s del ciclo del 16/11. `PART_MIN_SECONDS=45` es correcto. La
+  limpieza ya no usa `CLEANUP_*`: `ARCHIVE_USED_FILES` vale `true` por defecto. En aquella revisión tampoco
+  definía `RENDER_*`, así que regían `RENDER_PRESET=veryfast` y `RENDER_CRF=18`. **Decidido (22/11):** el usuario
   mantiene 70 s (`SINGLE_VIDEO_MAX_SECONDS=70`, `PART_MAX_SECONDS=70`); el `.env` no cambia.
-- [x] **Licencia elegida (22/11): GPL-3.0** (el usuario no quiere que el código se pueda privatizar). Hecho:
-  `LICENSE` (texto oficial, 35 149 bytes), `THIRD_PARTY_NOTICES.md` (licencias de las 80 dependencias según
-  `pip-licenses`: ninguna choca con GPL-3.0 por sus metadatos) y apartado *Licencia* en `README.md`
-  (copyright "Carlos Jiménez Martín", nombre completo elegido por el usuario). **Pendiente de comprobar antes del .exe:** la licencia del
-  ffmpeg que incluye `imageio-ffmpeg`, la de los modelos de Whisper y la de `regex` (CNRI-Python).
+- [x] **Licencia inicial elegida (22/11): GPL-3.0; después sustituida por MIT.** La decisión original y
+  los cambios de documentación de ese día se conservan como historial; la licencia vigente es la de
+  `LICENSE` (MIT), reflejada también en `README.md`. `THIRD_PARTY_NOTICES.md` resume las licencias según
+  los metadatos de los paquetes. **Pendiente de comprobar antes del .exe:** la licencia del ffmpeg que
+  incluye `imageio-ffmpeg`, la de los modelos de Whisper y la de `regex` (CNRI-Python).
 - [x] **Repositorio nuevo decidido (22/11):** `vertical-story-video-creator` (privado y vacío al crearlo).
   **Hecho (22/11):** creado en GitHub, commit `6d2a399` y `main` subido
   (`origin` apunta ya al repo nuevo, 221 objetos, `git status -sb` limpio). Sigue **privado**. El repo
   antiguo `automatizador-de-subida-de-tiktok` sigue existiendo con los commits viejos: bórralo o déjalo
   privado antes de hacer público el nuevo. **Documentación renombrada y con la licencia (22/11):** `README.md`,
   `GUIA_DE_USO.md`, `docs/DESARROLLO.md` y este documento usan ya "Vertical Story Video Creator" y
-  mencionan la GPL-3.0. Documentación subida (commit `255d316`).
-  **Nombre en el código (22/11):** `gui.py` (docstring, título de la ventana y "Acerca de", que ahora
-  muestra el copyright y la GPL-3.0) y `modules/notifier.py` (`APP_TITLE`) usan el nombre nuevo.
+  mencionaban la licencia inicial GPL-3.0; posteriormente se actualizaron a MIT. Documentación subida
+  (commit `255d316`).
+  **Nombre en el código (22/11):** `gui.py` (docstring, título de la ventana y "Acerca de") y
+  `modules/notifier.py` (`APP_TITLE`) usan el nombre nuevo. "Acerca de" muestra actualmente la licencia MIT.
   **Comprobado por Claude en Linux (25/11, clon de `255d316` + los mismos cambios):** `compileall` sin
   errores, 136 tests OK (sin omitidos: el de enlaces simbólicos sí corre en Linux) y ningún "Reddit Story
   Video Bot"/"Reddit Video Bot" en `.py`, `.bat`, `.ps1` ni `.env.example`. No se pudo probar la GUI (sin
-  Tkinter en ese entorno). **Falta probar por tu lado:** abrir la GUI y ver el título y *Ayuda > Acerca de*, y una notificación de
-  Windows (por ejemplo `run_scheduler.py --once`). La tarea de Windows sigue llamándose `RedditVideoBot` y la
-  carpeta local `reddit_video_bot`; no hace falta cambiarlas.
+  Tkinter en ese entorno). **Falta probar por tu lado:** abrir la GUI y comprobar visualmente el título,
+  *Ayuda > Acerca de* y una notificación de Windows (por ejemplo `run_scheduler.py --once`). La tarea de
+  Windows sigue llamándose `RedditVideoBot` y la carpeta local `reddit_video_bot`; no hace falta cambiarlas.
 
 **Sigue pendiente de ciclos anteriores:** ver el `📦` (movido a `usadas/`) en el log de un ciclo real;
 probar
@@ -127,9 +128,9 @@ público el repo nuevo (y borrar o dejar privado el antiguo).
   "faster-whisper falló" y seguía con `openai-whisper`, así que los vídeos salían bien pero más lento.
 - [x] **Arreglo:** `pip install --only-binary=:all: "av<16"` (queda `av 15.1.0`). Comprobado con un audio
   real: 25 segmentos transcritos sin errores. `av<16` añadido a `requirements.txt` con un comentario.
-- [ ] **Pendiente:** regenerar `requirements.lock.txt` con `pip freeze` (hoy no incluye `av` ni las
-  dependencias de `faster-whisper`, y repite `openai-whisper`) y borrar las carpetas sobrantes `~v` y
-  `~v.libs` de `.venv\Lib\site-packages\`.
+- [x] **Lock regenerado (15/11):** `requirements.lock.txt` incluye `av==15.1.0` y `faster-whisper`;
+  `openai-whisper` aparece una vez como alternativa. **Pendiente:** revisar las carpetas `~v` y
+  `~v.libs` de `.venv\Lib\site-packages\` antes de decidir si se eliminan.
 - [x] **Hecho (22/11):** el traceback completo se registra cuando un transcriptor falla
   (`exc_info=True` en `modules/transcriber.py`); sin él, este fallo costó varias pruebas diagnosticarlo.
 
@@ -228,7 +229,8 @@ Según el log de ese ciclo (historia «En el que el marido de OOP…», 468,5 s 
    vídeo), troceado de 5 min 02 s y ciclo completo de 51 min 38 s (≈6,6 s por segundo de vídeo, frente a
    ≈9,0 el 15/11). Ver la tabla de la sección 1.
 2. **Los vídeos pesan mucho.** Una historia de 66 s ocupa unos 109 MB y las de 147 s unos 200 MB. A tres
-   ciclos al día son unos 0,3–0,6 GB diarios (10–18 GB al mes) más los audios, y los vídeos finales no se borran solos salvo que actives `CLEANUP_OUTPUT_DAYS` (P6).
+   ciclos al día son unos 0,3–0,6 GB diarios (10–18 GB al mes) más los audios. Los vídeos finales no se
+   borran solos: se mueven a `usadas/videos/` cuando los marcas como subidos (P6).
 3. ~~**Comprobación manual de P2**~~ — **resuelta el 15/11:** la segunda ejecución se rechaza y el
    programador espera sin fallar (logs del 12/11) y, tras cancelar desde la GUI, se puede volver a generar
    sin intervención (confirmado por el usuario).
@@ -294,8 +296,8 @@ logs del 12/11 cubren casi toda la comprobación manual; queda lo siguiente:
 
    Decidido el 22/11: se publica un repositorio nuevo con el historial
    limpio (GitHub puede conservar un tiempo los commits antiguos accesibles por su hash).
-5. ~~**Elegir una licencia**~~ — **decidida el 22/11: GPL-3.0** (decisión 7). Sin ella, el repositorio público no da permiso
-   a nadie para usarlo.
+5. ~~**Elegir una licencia**~~ — resuelto: la licencia vigente es MIT; sustituyó la decisión inicial por
+   GPL-3.0 (decisión 7).
 
 ---
 
@@ -556,7 +558,7 @@ Resuelta el 12/11 con la **opción A** (reparto por función). Estado actual:
 | Instalación, requisitos, entradas, configuración, ejecución, programador, YouTube, archivos de estado y problemas | `GUIA_DE_USO.md` (manual único) |
 | Estructura, módulos, decisiones de diseño, algoritmo de troceado, tests y limitaciones | `docs/DESARROLLO.md` |
 | Estado y próximos pasos | `ROADMAP.md` |
-| Licencia y software de terceros | `LICENSE` (GPL-3.0) y `THIRD_PARTY_NOTICES.md` |
+| Licencia y software de terceros | `LICENSE` (MIT) y `THIRD_PARTY_NOTICES.md` |
 | Referencia de variables del `.env` | `GUIA_DE_USO.md` (sección 5) y comentarios de `.env.example` |
 | Carpeta `data/` y carpeta de historias | `data/README.md` y `data/stories/README.md`, de pocas líneas y con enlace a la guía |
 
@@ -586,7 +588,7 @@ Comprobado el 12/11:
   código de salida `3` en "Flujo del pipeline"; reescribir el punto "Bloqueo" de la sección del
   programador; quitar de "Limitaciones conocidas" "La interfaz no usa el bloqueo del programador"; y
   añadir el candado del sistema operativo a "Decisiones de diseño".
-- [ ] `.env.example` y `README.md` no necesitan cambios.
+- [x] `.env.example` y `README.md` actualizados: `ARCHIVE_USED_FILES` y el archivado en `assets/usadas/`.
 
 **Regla de mantenimiento:** cada dato vive en un solo sitio y los demás lo enlazan. Cuando cambie el
 comportamiento (una variable nueva, otro valor por defecto), se actualizan `.env.example`, la tabla de
@@ -595,10 +597,10 @@ la sección 5 de la guía y, si afecta al diseño, `docs/DESARROLLO.md`.
 **Actualizado el 22/11:** `GUIA_DE_USO.md` (tiempos de render medidos y qué hacer si `faster-whisper`
 falla, con su `traceback` y el límite `av<16`) y `docs/DESARROLLO.md` (limitaciones, decisión sobre el
 registro de errores del transcriptor y cómo reescribir el historial). `README.md` y `.env.example` ya
-están al día (limpieza automática, `CLEANUP_*`, `SHOW_PART_TITLE`, `RENDER_*`).
+están al día (archivado automático, `ARCHIVE_USED_FILES`, `SHOW_PART_TITLE`, `RENDER_*`).
 
-**Pendiente de documentar** (cuando existan): el .exe y su instalador (Fase C). La licencia (GPL-3.0) y
-el nombre nuevo ya están documentados (22/11).
+**Pendiente de documentar** (cuando existan): el .exe y su instalador (Fase C). La licencia MIT y el
+nombre nuevo ya están documentados.
 
 ---
 
@@ -606,25 +608,25 @@ el nombre nuevo ya están documentados (22/11).
 
 | # | Decisión | Consecuencia |
 |---|---|---|
-| 1 | **El .exe se reparte.** El repositorio, hoy privado, se hará público y cualquiera que lo encuentre deberá poder descargarlo y usarlo | Se aplican las fases A–D de la sección 5, hay que resolver la licencia, la fuente y FFmpeg, y publicar en GitHub Releases |
+| 1 | **El .exe se reparte.** El repositorio, hoy privado, se hará público y cualquiera que lo encuentre deberá poder descargarlo y usarlo | Se aplican las fases A–D de la sección 5; hay que resolver la fuente y FFmpeg, y publicar en GitHub Releases |
 | 2 | **Duración:** un vídeo de 89 s se sube entero; si no cabe, se parte en partes de **mínimo 45 s**. Depende del número de caracteres de la historia | Por defecto es 90/45/90, pero el usuario usa **70/45/70** en su `.env` (decidido el 22/11). Falta probar partes más largas en YouTube (P4) |
 | 3 | **El programador tendrá las dos opciones:** ventana abierta y tarea de Windows | Ya existen las dos (`run_scheduler.py` y `instalar_tarea_programada.ps1`); la guía las documenta. Con el .exe, la tarea apuntará al ejecutable (C2) |
 | 4 | **Por ahora solo publicación local** | `PUBLISH_PLATFORM=local` es el valor por defecto y P5 queda aparcado |
 | 5 | **Documentación: opción A** | Hecho (sección 6) |
 | 6 | **Conservar el motor antiguo (MoviePy)** durante la transición del render | `RENDER_ENGINE=moviepy\|ffmpeg` en P3c |
-| 7 | **Licencia GPL-3.0** y **repositorio nuevo** `vertical-story-video-creator` (22/11) | Nadie puede cerrar el código al repartirlo; compatible con repartir FFmpeg. Repo creado y subido (22/11); falta comprobar las licencias de los binarios y modelos antes del .exe |
+| 7 | **Licencia MIT** y **repositorio nuevo** `vertical-story-video-creator` (22/11) | MIT sustituyó la decisión inicial de GPL-3.0. Repo creado y subido (22/11); falta comprobar las licencias de los binarios y modelos antes del .exe |
 
 ### Abiertas
 
-- ~~**¿Qué licencia tendrá el proyecto?**~~ **Resuelta el 22/11: GPL-3.0.** Texto original: sin licencia, el código es público pero
-  nadie tiene permiso para reutilizarlo ni redistribuirlo. Si se reparte FFmpeg con x264 dentro del .exe,
-  la GPL de FFmpeg condiciona qué licencias son cómodas de combinar: conviene decidirlo antes de la Fase B.
+- ~~**¿Qué licencia tendrá el proyecto?**~~ **Resuelta: MIT**, que sustituyó la decisión inicial del
+  22/11 por GPL-3.0. La licencia vigente ya está en `LICENSE`; antes de empaquetar, hay que cumplir las
+  licencias de FFmpeg y del resto de dependencias.
 
 ## Orden sugerido
 
 1. ~~Confirmar que se puede volver a generar tras cancelar (P2)~~ — hecho el 15/11.
 2. Antes de hacer público el repositorio: ~~revisar y limpiar el historial~~ — hecho (revisado el 18/11 y
-   PDF eliminados el 22/11); licencia elegida (GPL-3.0) y decidido publicar en un **repositorio nuevo**
+   PDF eliminados el 22/11); licencia vigente MIT (sustituyó la decisión inicial GPL-3.0) y decidido publicar en un **repositorio nuevo**
    (`vertical-story-video-creator`); creado y subido el 22/11 (commit `6d2a399`); documentación renombrada; falta hacerlo público (y borrar o dejar privado el repo antiguo).
 3. P3a/P3b: implementados el 15/11 y con una primera medición el 16/11 (ver sección 1); queda ver tamaño y calidad (medir
    con `RENDER_PRESET`/`RENDER_CRF`); si sigue lento, P3c.
@@ -632,10 +634,10 @@ el nombre nuevo ya están documentados (22/11).
    en lugar de borrar, con aviso en la GUI y botón para vaciar/marcar como subido.
 5. Fase A del .exe (preparar el código), después B–D.
 6. P5 (YouTube) cuando decidas publicar fuera de local.
-7. Comercialización / licencia:
-   - Cambiar LICENSE de GNU GPL-3.0 a MIT (hecho) para poder vender código cerrado.
-   - Actualizar gui.py ("Acerca de") y GUIA_DE_USO.md (referencia a MIT).
-   - Crear THIRD_PARTY_NOTICES.md con licencias de terceros (hecho).
-   - No incluir ffmpeg.exe ni las wheels GPL de PyAV (av) en el instalador/.exe cerrado.
+7. Comercialización / licencias:
+   - [x] La licencia del proyecto es MIT; sustituyó la decisión inicial GPL-3.0.
+   - [x] `gui.py` ("Acerca de"), la guía y `THIRD_PARTY_NOTICES.md` reflejan la licencia vigente.
+   - Comprobar la licencia de `ffmpeg.exe` y de las bibliotecas FFmpeg antes de incluirlas en el instalador/.exe.
+   - Incluir el aviso BSD-3-Clause de PyAV (`av`) si se redistribuye.
    - Añadir EULA / términos de servicio y política de privacidad (edge-tts envía voz a Microsoft; YouTube API usa datos de Google).
    - Verificar marca/nombre "Vertical Story Video Creator" antes de publicar.
