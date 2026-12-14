@@ -19,6 +19,7 @@ from tkinter import messagebox, scrolledtext, ttk
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from config import (
+    ARCHIVE_USED_FILES,
     AUDIO_DIR,
     BASE_DIR,
     GAMEPLAY_DIR,
@@ -31,11 +32,21 @@ from config import (
     TTS_PITCH,
     TTS_RATE,
     TTS_VOICE,
+    USED_DIR,
     USED_GAMEPLAY_DIR,
     USED_POSTS_FILE,
     USED_STORIES_DIR,
     VIDEO_TITLE_TEMPLATE,
     save_env_config,
+)
+from modules.cleanup import (
+    USED_DIR_NAME,
+    empty_used_folder,
+    human_size,
+    list_final_videos,
+    mark_outputs_as_used,
+    used_breakdown,
+    used_summary,
 )
 from modules.pipeline_lock import EXIT_BUSY, describe_holder, is_busy
 from modules.story_loader import _parse_story_file
@@ -106,6 +117,7 @@ class RedditBotGUI:
         self.build_files_tab()
 
         self.refresh_story_lists()
+        self._check_used_on_start()
         self.root.protocol("WM_DELETE_WINDOW", self.on_closing)
 
     # ========================================================
@@ -469,6 +481,14 @@ class RedditBotGUI:
                 self._append_log(f"❌ Pipeline terminó con código de error {returncode}. Revisa los mensajes anteriores.")
                 self._set_status("Estado: Falló ❌", "red")
 
+            # Aviso de cuánto ocupa usadas/ después del ciclo (main.py movió lo usado al terminar)
+            try:
+                summary = used_summary(USED_DIR)
+                if summary.files:
+                    self._append_log(f"📦 {USED_DIR_NAME}/: {summary.files} archivo(s), {human_size(summary.size)} en total.")
+            except Exception:
+                pass
+
         except Exception as e:
             self._append_log(f"❌ Error al ejecutar el pipeline: {e}")
             self._set_status("Estado: Error ❌", "red")
@@ -589,12 +609,191 @@ class RedditBotGUI:
                 width=8,
             ).pack(side="right")
 
+        # --- Carpeta usadas (lo que el ciclo movió para que el usuario decida cuándo borrar) ---
+        used_label_frame = ttk.LabelFrame(frame, text=f"📦 Carpeta usadas (assets/{USED_DIR_NAME}/)", padding=10)
+        used_label_frame.pack(fill="x", padx=10, pady=(15, 5))
+
+        self.used_summary_var = tk.StringVar(value="Cargando...")
+        ttk.Label(used_label_frame, textvariable=self.used_summary_var, font=("Consolas", 10)).pack(
+            anchor="w", pady=(0, 5)
+        )
+
+        used_btns = ttk.Frame(used_label_frame)
+        used_btns.pack(fill="x", pady=(0, 5))
+        ttk.Button(used_btns, text="🔄 Refrescar", command=self._refresh_used_summary).pack(side="left", padx=2)
+        ttk.Button(
+            used_btns,
+            text=f"🗑️ Vaciar {USED_DIR_NAME}/ (borra todo)",
+            command=self._empty_used_folder,
+        ).pack(side="left", padx=2)
+
+        self.used_breakdown_text = tk.Text(
+            used_label_frame, height=6, font=("Consolas", 9), wrap="word", state="disabled"
+        )
+        self.used_breakdown_text.pack(fill="x", padx=2, pady=(0, 5))
+
+        # --- Vídeos finales para marcar como subidos ---
+        videos_label_frame = ttk.LabelFrame(frame, text="🎬 Vídeos finales (marcar como subidos)", padding=10)
+        videos_label_frame.pack(fill="both", expand=True, padx=10, pady=(5, 10))
+
+        ttk.Label(
+            videos_label_frame,
+            text="Selecciona los vídeos de output/ que ya has subido para moverlos a usadas/videos/ (no se borran solos).",
+        ).pack(anchor="w")
+
+        videos_list_frame = ttk.Frame(videos_label_frame)
+        videos_list_frame.pack(fill="both", expand=True, padx=5, pady=5)
+
+        self.videos_listbox = tk.Listbox(
+            videos_list_frame, font=("Consolas", 10), exportselection=False, height=8
+        )
+        scroll_v = ttk.Scrollbar(videos_list_frame, orient="vertical", command=self.videos_listbox.yview)
+        scroll_v.pack(side="right", fill="y")
+        self.videos_listbox.pack(fill="both", expand=True, padx=5, pady=5)
+        self.videos_listbox.config(yscrollcommand=scroll_v.set)
+
+        videos_btns = ttk.Frame(videos_label_frame)
+        videos_btns.pack(fill="x", pady=(5, 0))
+        ttk.Button(videos_btns, text="🔄 Refrescar lista", command=self._refresh_final_videos).pack(side="left", padx=2)
+        ttk.Button(
+            videos_btns,
+            text="✅ Marcar seleccionado como subido",
+            command=self._mark_video_as_used,
+        ).pack(side="left", padx=2)
+
+        self._refresh_used_summary()
+        self._refresh_final_videos()
+
     def open_folder(self, path: Path):
         """Abre la carpeta en el explorador de archivos."""
         if path.exists():
             os.startfile(str(path))
         else:
             messagebox.showerror("Error", f"La carpeta no existe:\n{path}")
+
+    # ------------------------------------------------------------
+    #  CARPETA USADAS (aviso al abrir, resumen y vaciado)
+    # ------------------------------------------------------------
+
+    def _check_used_on_start(self):
+        """Aviso al abrir si ya hay cosas en usadas/ que ocupan espacio."""
+        if not ARCHIVE_USED_FILES:
+            return
+        try:
+            summary = used_summary(USED_DIR)
+        except Exception:
+            return
+        if summary.files == 0:
+            return
+        breakdown = "\n".join(
+            f"  • {label}: {sub.files} archivo(s), {human_size(sub.size)}"
+            for label, sub in used_breakdown(USED_DIR)
+        )
+        msg = (
+            f"La carpeta usadas/ ya contiene {summary.files} archivo(s) "
+            f"({human_size(summary.size)}) que ocupan espacio en disco:\n\n{breakdown}\n\n"
+            "Puedes revisarlas y borrarlas desde la pestaña 📁 Archivos cuando quieras."
+        )
+        result = messagebox.askquestion(
+            "Carpeta usadas", msg + "\n\n¿Vaciar usadas/ ahora?", icon="warning", default="no"
+        )
+        if result == "yes":
+            self._empty_used_folder()
+
+    def _refresh_used_summary(self):
+        """Actualiza el resumen de cuánto ocupa usadas/."""
+        if not USED_DIR.is_dir():
+            self.used_summary_var.set(f"{USED_DIR_NAME}/ no existe todavía.")
+            self._set_used_breakdown("")
+            return
+        summary = used_summary(USED_DIR)
+        if summary.files == 0:
+            self.used_summary_var.set(f"{USED_DIR_NAME}/ está vacía.")
+            self._set_used_breakdown("")
+        else:
+            self.used_summary_var.set(
+                f"{USED_DIR_NAME}/: {summary.files} archivo(s), {human_size(summary.size)} en total."
+            )
+            parts = [
+                f"  • {label}: {sub.files} archivo(s), {human_size(sub.size)}"
+                for label, sub in used_breakdown(USED_DIR)
+            ]
+            self._set_used_breakdown("\n".join(parts))
+
+    def _set_used_breakdown(self, text: str):
+        self.used_breakdown_text.config(state="normal")
+        self.used_breakdown_text.delete("1.0", tk.END)
+        self.used_breakdown_text.insert("1.0", text)
+        self.used_breakdown_text.config(state="disabled")
+
+    def _empty_used_folder(self):
+        """Borra definitivamente todo lo de usadas/ tras confirmar."""
+        if not USED_DIR.is_dir() or used_summary(USED_DIR).files == 0:
+            messagebox.showinfo("Vaciar usadas", "No hay nada que borrar en usadas/.")
+            return
+        total = human_size(used_summary(USED_DIR).size)
+        if not messagebox.askyesno(
+            "Confirmar",
+            f"¿Borrar DEFINITIVAMENTE todo lo que hay en usadas/ ({total})?\n\n"
+            "Esta acción no se puede deshacer.",
+        ):
+            return
+        try:
+            report = empty_used_folder(USED_DIR)
+            messagebox.showinfo("Hecho", report.summary())
+            self._refresh_used_summary()
+        except Exception as e:
+            messagebox.showerror("Error", f"No se pudo vaciar usada/: {e}")
+
+    # ------------------------------------------------------------
+    #  VÍDEOS FINALES (marcar como subidos)
+    # ------------------------------------------------------------
+
+    def _refresh_final_videos(self):
+        """Lista los .mp4 finales de output/ (no maestros) para marcar como subidos."""
+        self.videos_listbox.delete(0, tk.END)
+        try:
+            videos = list_final_videos(OUTPUT_DIR)
+        except Exception:
+            videos = []
+        if not videos:
+            self.videos_listbox.insert(tk.END, "(No hay vídeos finales en output/)")
+            self.videos_listbox.config(state="disabled")
+            self.final_videos = []
+            return
+        self.videos_listbox.config(state="normal")
+        self.final_videos = videos
+        for v in videos:
+            try:
+                size = human_size(v.stat().st_size)
+            except OSError:
+                size = "?"
+            self.videos_listbox.insert(tk.END, f"{v.name}  ({size})")
+
+    def _mark_video_as_used(self):
+        """Mueve el vídeo seleccionado de output/ a usadas/videos/."""
+        sel = self.videos_listbox.curselection()
+        if not sel or not hasattr(self, "final_videos"):
+            messagebox.showwarning("Seleccionar", "Selecciona un vídeo de la lista.")
+            return
+        idx = sel[0]
+        if idx >= len(self.final_videos):
+            return
+        video = self.final_videos[idx]
+        if not messagebox.askyesno(
+            "Confirmar", f"¿Marcar '{video.name}' como subido?\nSe moverá a usadas/videos/."
+        ):
+            return
+        try:
+            report = mark_outputs_as_used([video], OUTPUT_DIR, USED_DIR)
+            if report.errors:
+                messagebox.showerror("Error", "\n".join(report.errors))
+            else:
+                messagebox.showinfo("Hecho", f"'{video.name}' movido a usadas/videos/.")
+                self._refresh_final_videos()
+                self._refresh_used_summary()
+        except Exception as e:
+            messagebox.showerror("Error", f"No se pudo mover el vídeo: {e}")
 
     # ========================================================
     #  MÉTODOS AUXILIARES
@@ -608,7 +807,7 @@ class RedditBotGUI:
             "con historias narradas y gameplay de fondo.\n\n"
             "Versión 1.0\n"
             "Copyright (C) 2026 Carlos Jiménez Martín\n"
-            "Licencia GNU GPL versión 3 (ver el archivo LICENSE).",
+            "Licencia MIT (ver el archivo LICENSE).",
         )
 
     def on_closing(self):

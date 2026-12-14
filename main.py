@@ -31,9 +31,8 @@ if not hasattr(PIL.Image, "ANTIALIAS"):
     PIL.Image.ANTIALIAS = PIL.Image.LANCZOS
 
 from config import (
+    ARCHIVE_USED_FILES,
     AUDIO_DIR,
-    CLEANUP_DAYS,
-    CLEANUP_OUTPUT_DAYS,
     LOG_DIR,
     OUTPUT_DIR,
     PIPELINE_LOCK_FILE,
@@ -41,6 +40,7 @@ from config import (
     STATUS_FILE,
     STORIES_DIR,
     TEMP_DIR,
+    USED_DIR,
     USED_POSTS_FILE,
     VIDEO_TITLE_TEMPLATE,
     validate_backend_settings,
@@ -65,7 +65,7 @@ from modules.video_editor import create_final_video, get_next_background_segment
 from modules.downloader import ensure_gameplay_exists
 from modules.publisher import publish_video, fit_youtube_title, PublishResult
 from modules.pipeline_lock import EXIT_BUSY, PipelineLock, describe_holder
-from modules.cleanup import cleanup_old_files
+from modules.cleanup import archive_used_files
 
 
 def update_run_status(status: str, stage: str, message: str, progress: float | None = None) -> None:
@@ -301,20 +301,21 @@ def _run_guarded() -> bool:
 
 def _run_cleanup() -> None:
     """
-    Borra los archivos viejos de assets/ (ver modules/cleanup.py). Se llama con el candado del pipeline
-    tomado y un fallo aquí nunca debe afectar al resultado del ciclo: solo se registra.
+    Mueve a assets/usadas/ lo que ya no hace falta (ver modules/cleanup.py): no borra nada. Se llama con
+    el candado del pipeline tomado y un fallo aquí nunca debe afectar al resultado del ciclo: solo se
+    registra. La interfaz avisa después de cuánto ocupa usadas.
     """
-    if CLEANUP_DAYS <= 0:
+    if not ARCHIVE_USED_FILES:
         return
     try:
-        report = cleanup_old_files(AUDIO_DIR, OUTPUT_DIR, TEMP_DIR, CLEANUP_DAYS, CLEANUP_OUTPUT_DAYS)
+        report = archive_used_files(AUDIO_DIR, OUTPUT_DIR, TEMP_DIR, USED_DIR)
     except Exception as e:
-        logger.warning(f"⚠️ No se pudo hacer la limpieza de archivos: {e}")
+        logger.warning(f"⚠️ No se pudo archivar lo usado: {e}")
         return
-    if report.deleted:
-        logger.info(f"🧹 {report.summary()}")
+    if report.moved:
+        logger.info(f"📦 {report.summary()}")
     for error in report.errors:
-        logger.warning(f"⚠️ Limpieza: no se pudo borrar {error}")
+        logger.warning(f"⚠️ Archivo de usados: no se pudo mover {error}")
 
 
 def main() -> int:

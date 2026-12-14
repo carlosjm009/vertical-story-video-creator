@@ -63,6 +63,5 @@ Por defecto los vídeos se dejan en `assets/output/` y no se sube nada a ninguna
 
 Copyright (C) 2026 Carlos Jiménez Martín
 
-Este programa es software libre: puedes redistribuirlo y modificarlo bajo los términos de la licencia
-[GNU GPL versión 3](LICENSE). Se distribuye sin ninguna garantía. Las licencias del software de
-terceros que usa están resumidas en [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Este programa se distribuye bajo la licencia [MIT](LICENSE). Se distribuye sin ninguna garantía. Las
+licencias del software de terceros que usa están resumidas en [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

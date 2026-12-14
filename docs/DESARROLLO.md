@@ -20,9 +20,10 @@ La memoria del gameplay (`video_progress.json`) solo se confirma cuando el víde
 ni historias ni tramos.
 
 Con el candado todavía tomado, al terminar cada ciclo (salga bien o mal) `main.py` llama a
-`cleanup_old_files` (`modules/cleanup.py`): borra audios y maestros huérfanos de más de
-`CLEANUP_DAYS` días y lo de `assets/tmp/`; los vídeos finales solo con `CLEANUP_OUTPUT_DAYS`. Un fallo
-ahí solo se registra y no cambia el código de salida.
+`archive_used_files` (`modules/cleanup.py`): mueve a `assets/usadas/` los audios, los maestros
+huérfanos de más de 1 día y lo de `assets/tmp/` de más de 1 día. No borra nada: el usuario decide
+cuándo vaciar `usadas/` desde la GUI. Los vídeos finales solo pasan a `usadas/` al marcarlos como
+subidos. Un fallo aquí solo se registra y no cambia el código de salida.
 
 ## Estructura del repositorio
 
@@ -75,7 +76,26 @@ vertical-story-video-creator/
 | `publisher.py` | `publish_video` (local o YouTube), historial de intentos | Google API (solo si se usa) |
 | `notifier.py` | `notify`: log, notificación de Windows y webhook; nunca lanza excepciones | no |
 | `pipeline_lock.py` | Bloqueo del sistema operativo sobre `data/pipeline.lock` | no |
-| `cleanup.py` | `cleanup_old_files`: borra audios, maestros huérfanos y temporales viejos de `assets/` | no |
+| `cleanup.py` | `archive_used_files`: mueve a `assets/usadas/` audios, maestros huérfanos y temporales; el usuario decide cuándo borrar | no |
+
+### Licencias de las dependencias de Python
+
+| Paquete | Licencia | ¿Uso comercial cerrado? | Notas |
+|---------|----------|-------------------------|-------|
+| `moviepy` | MIT | ✅ Sí | — |
+| `Pillow` | HPND | ✅ Sí | — |
+| `edge-tts` | MIT | ✅ Sí | Usa servicio de voz de Microsoft (datos salen del PC) |
+| `faster-whisper` | MIT | ✅ Sí | Descarga modelos de Whisper la primera vez |
+| `yt-dlp` | Unlicense | ✅ Sí | Para YouTube; puede requerir Deno |
+| `ffmpeg-python` | MIT | ✅ Sí | Solo llama a ffmpeg externo |
+| `python-dotenv` | BSD | ✅ Sí | — |
+| `google-api-python-client` | Apache 2.0 | ✅ Sí | Solo para YouTube |
+| `google-auth-oauthlib` | Apache 2.0 | ✅ Sí | Solo para YouTube |
+| `google-auth-httplib2` | Apache 2.0 | ✅ Sí | Solo para YouTube |
+| `tkinter` (estándar) | PSF | ✅ Sí | Interfaz gráfica |
+| `av` (PyAV) | **GPL** (wheels PyPI) | ⚠️ Riesgo | Las wheels de PyPI son GPL; evita incluirlas en el instalador cerrado |
+
+**FFmpeg (ejecutable externo):** GPL/LGPL. La app solo lo llama como proceso externo; no lo distribuyas dentro del instalador/.exe para no heredar su licencia.
 
 **Convención:** la lógica que se puede probar sin ffmpeg, Whisper ni red vive en módulos "puros"
 (`text_utils.py`, `splitting.py`) y tiene tests.
@@ -109,11 +129,12 @@ y `scheduler_state.json` son atómicas (archivo temporal + `os.replace`).
   `transcriber.py`). Sin él, el fallo de `faster-whisper` con PyAV 19 (`metadata_errors`) pasaba por un
   simple aviso y el bot seguía con el respaldo sin que se supiera por qué; por eso `requirements.txt` fija
   `av<16`.
-- **La limpieza no borra vídeos finales por defecto.** Con la publicación local los vídeos de
-  `assets/output/` son el resultado del trabajo, así que `CLEANUP_OUTPUT_DAYS` empieza en 0. Los
-  maestros huérfanos esperan `CLEANUP_DAYS` (no 1 hora) porque, si MoviePy no puede renombrar el
-  maestro, ese archivo es el vídeo final. La lógica vive en `modules/cleanup.py`, sin depender del
-  resto del proyecto, y se llama desde `main.py` con el candado tomado.
+- **No se borra nada automáticamente.** Al terminar cada ciclo se mueve a `assets/usadas/` lo que
+  ya no hace falta (audios, maestros huérfanos de más de 1 día y temporales de más de 1 día);
+  los vídeos finales solo pasan a `usadas/` cuando el usuario los marca como subidos. La GUI
+  avisa de cuánto ocupa `usadas/` al abrir y al terminar cada ciclo, y desde la pestaña Archivos
+  se puede vaciar o marcar vídeos como subidos. Los vídeos finales no se tocan salvo que tú lo
+  pidas. La lógica vive en `modules/cleanup.py` y se llama desde `main.py` con el candado tomado.
 - **Configuración en `.env`.** La interfaz solo edita una parte; el resto, a mano.
 
 ## Algoritmo de troceado (`splitting.compute_split_ranges`)
@@ -181,7 +202,7 @@ publicación (necesitan ffmpeg o red), ni un ciclo completo del programador.
 - Los comentarios y mensajes de usuario están en español.
 - Mantén la lógica pura fuera de los módulos que importan MoviePy, Whisper o `config.py`, y añade tests.
 - Ejecuta `compileall` y los tests antes de abrir una propuesta de cambios.
-- Todo el código se distribuye bajo GPL-3.0 ([LICENSE](../LICENSE)): al enviar cambios aceptas que se
+- Todo el código se distribuye bajo MIT ([LICENSE](../LICENSE)): al enviar cambios aceptas que se
   publiquen con esa licencia. Si añades una dependencia, comprueba que su licencia es compatible y anótala
   en [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 - No subas `.env`, `data/` ni credenciales. El `.gitignore` está pensado para evitarlo, pero revisa

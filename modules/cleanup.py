@@ -1,23 +1,26 @@
 """
 modules/cleanup.py
-Limpieza de los archivos que se acumulan en assets/ (P6 del ROADMAP).
+Archivo de lo usado (carpeta assets/usadas/) y borrado confirmado por el usuario.
+
+El bot ya NO borra nada por su cuenta. Al terminar cada ciclo, `main.py` llama a
+`archive_used_files`, que MUEVE a assets/usadas/ lo que ya no hace falta; la interfaz avisa de cuánto
+ocupa y es el usuario quien decide borrarlo (`empty_used_folder`). Los vídeos finales solo pasan a
+usadas cuando el usuario los marca como subidos (`mark_outputs_as_used`).
 
 Es lógica por carpetas y sin dependencias del resto del proyecto, para poder probarla con carpetas
-temporales. `main.py` la llama al terminar cada ciclo, con el candado del pipeline tomado (así
-ningún otro ciclo está usando esos archivos).
+temporales. `main.py` la llama con el candado del pipeline tomado (así ningún otro ciclo está usando
+esos archivos).
 
-Qué borra (siempre por fecha de modificación y solo los hijos directos de cada carpeta):
-  - Audios (.mp3, .m4a, .wav) de assets/audio/ de más de `days` días. Además, los que están vacíos
-    (0 bytes: un ciclo cancelado mientras se generaba la voz) y los temporales de MoviePy
-    (`temp_audio*`), a partir de 1 hora.
-  - Vídeos maestros huérfanos (`*_master.mp4`, de un render cancelado o fallido) de más de `days`
-    días. Se espera `days` porque, si MoviePy no pudo renombrarlo, el maestro es el vídeo final.
-  - Los vídeos finales de assets/output/ de más de `output_days` días, solo si `output_days` > 0.
-    Por defecto NO se borran: con la publicación local son el resultado del trabajo.
-  - Todo lo de assets/tmp/ (etiquetas de las partes, vídeos de prueba) de más de 1 día.
+Qué se mueve al terminar un ciclo (solo los hijos directos de cada carpeta):
+  - Audios (.mp3, .m4a, .wav) de assets/audio/  ->  usadas/audio/
+  - Vídeos maestros huérfanos (`*_master.mp4`, de un render cancelado o fallido) de assets/output/ de
+    más de 1 día  ->  usadas/maestros/. Se espera 1 día porque, si MoviePy no pudo renombrarlo, el
+    maestro es el vídeo final.
+  - Todo lo de assets/tmp/ (etiquetas de las partes, vídeos de prueba) de más de 1 día
+    ->  usadas/temporales/
 
-No toca historias, data/, gameplays ni logs, ni sigue enlaces simbólicos. Con `days` <= 0 la
-limpieza está desactivada (también la de `output_days`).
+Qué NO se toca: historias, data/, gameplays, logs, enlaces simbólicos ni los vídeos finales (salvo
+`mark_outputs_as_used`, que los lleva a usadas/videos/ cuando el usuario lo pide).
 """
 
 import logging
@@ -30,15 +33,42 @@ from pathlib import Path
 logger = logging.getLogger("reddit_bot")
 
 DAY = 86400.0
-MIN_AGE_SECONDS = 3600.0        # lo más reciente puede estar en uso: audios vacíos o temporales
-TEMP_MAX_AGE_SECONDS = DAY      # antigüedad a partir de la cual se vacía assets/tmp/
+MASTER_MIN_AGE_SECONDS = DAY     # un maestro más reciente podría ser el vídeo final de un ciclo
+TEMP_MIN_AGE_SECONDS = DAY       # antigüedad a partir de la cual se archiva assets/tmp/
 AUDIO_SUFFIXES = (".mp3", ".m4a", ".wav")
 MASTER_SUFFIX = "_master.mp4"
+
+USED_DIR_NAME = "usadas"
+AUDIO_SUB = "audio"
+MASTERS_SUB = "maestros"
+TEMP_SUB = "temporales"
+VIDEOS_SUB = "videos"
+# Subcarpetas de usadas y cómo se llaman en los mensajes (en este orden)
+USED_SUBFOLDERS = (
+    (AUDIO_SUB, "audios"),
+    (MASTERS_SUB, "vídeos maestros"),
+    (TEMP_SUB, "temporales"),
+    (VIDEOS_SUB, "vídeos subidos"),
+)
+
+
+@dataclass
+class MoveReport:
+    """Resultado de mover archivos a usadas: qué se movió, cuánto ocupaba y qué no se pudo mover."""
+
+    moved: list = field(default_factory=list)       # rutas de destino
+    moved_bytes: int = 0
+    errors: list = field(default_factory=list)
+
+    def summary(self) -> str:
+        if not self.moved:
+            return "No había nada que mover a usadas."
+        return f"{len(self.moved)} archivo(s) movido(s) a usadas ({human_size(self.moved_bytes)})."
 
 
 @dataclass
 class CleanupReport:
-    """Resultado de una limpieza: qué se borró, cuánto espacio se liberó y qué no se pudo borrar."""
+    """Resultado de vaciar usadas: qué se borró, cuánto espacio se liberó y qué no se pudo borrar."""
 
     deleted: list = field(default_factory=list)
     freed_bytes: int = 0
@@ -46,11 +76,16 @@ class CleanupReport:
 
     def summary(self) -> str:
         if not self.deleted:
-            return "Limpieza: no había nada que borrar."
-        return (
-            f"Limpieza: {len(self.deleted)} archivo(s) borrado(s), "
-            f"{human_size(self.freed_bytes)} liberados."
-        )
+            return "No había nada que borrar."
+        return f"{len(self.deleted)} archivo(s) borrado(s), {human_size(self.freed_bytes)} liberados."
+
+
+@dataclass
+class UsedSummary:
+    """Número de archivos y tamaño total de una carpeta."""
+
+    files: int = 0
+    size: int = 0
 
 
 def human_size(size: float) -> str:
@@ -85,40 +120,50 @@ def _tree_size(path: Path) -> int:
     return total
 
 
-def _delete(path: Path, reason: str, report: CleanupReport) -> None:
+def _unique_destination(folder: Path, name: str) -> Path:
+    """Ruta libre dentro de `folder`: si `name` ya existe, añade _1, _2... antes de la extensión."""
+    candidate = folder / name
+    if not os.path.lexists(candidate):
+        return candidate
+    stem, suffix = os.path.splitext(name)
+    counter = 1
+    while True:
+        candidate = folder / f"{stem}_{counter}{suffix}"
+        if not os.path.lexists(candidate):
+            return candidate
+        counter += 1
+
+
+def _move(path: Path, dest_folder: Path, reason: str, report: MoveReport) -> None:
+    """Mueve `path` a `dest_folder` (sin pisar nada) y lo anota en `report`."""
     try:
         size = _tree_size(path)
-        if path.is_dir():
-            shutil.rmtree(path)
-        else:
-            path.unlink()
+        dest_folder.mkdir(parents=True, exist_ok=True)
+        dest = _unique_destination(dest_folder, path.name)
+        shutil.move(str(path), str(dest))
     except OSError as e:
         report.errors.append(f"{path.name}: {e}")
         return
-    report.deleted.append(path)
-    report.freed_bytes += size
-    logger.info(f"🧹 Borrado '{path.name}' ({human_size(size)}): {reason}.")
+    report.moved.append(dest)
+    report.moved_bytes += size
+    logger.info(f"📦 Movido '{path.name}' ({human_size(size)}) a {USED_DIR_NAME}/{dest_folder.name}: {reason}.")
 
 
-def cleanup_old_files(
+def archive_used_files(
     audio_dir,
     output_dir,
     temp_dir,
-    days: int,
-    output_days: int = 0,
+    used_dir,
     now: float | None = None,
-) -> CleanupReport:
+) -> MoveReport:
     """
-    Borra los archivos viejos de `audio_dir`, `output_dir` y `temp_dir` (ver el docstring del
-    módulo) y devuelve un CleanupReport. Un archivo que no se puede borrar (por ejemplo, porque
-    está abierto en otro programa) se anota en `report.errors` y no detiene el resto.
+    Mueve a `used_dir` los archivos que ya no hacen falta (ver el docstring del módulo) y devuelve un
+    MoveReport. Un archivo que no se puede mover (por ejemplo, porque está abierto en otro programa)
+    se anota en `report.errors` y no detiene el resto. No borra nada.
     """
-    report = CleanupReport()
-    if days <= 0:
-        return report
-
+    report = MoveReport()
+    used_dir = Path(used_dir)
     now = time.time() if now is None else now
-    max_age = days * DAY
 
     def age_of(path: Path):
         try:
@@ -127,32 +172,127 @@ def cleanup_old_files(
             return None
 
     for path in _children(audio_dir):
-        name = path.name.lower()
-        age = age_of(path)
-        if age is None or not path.is_file() or not name.endswith(AUDIO_SUFFIXES):
-            continue
-        if age >= max_age:
-            _delete(path, f"audio de más de {days} días", report)
-        elif age >= MIN_AGE_SECONDS:
-            if path.stat().st_size == 0:
-                _delete(path, "audio vacío de un ciclo cancelado", report)
-            elif name.startswith("temp_audio"):
-                _delete(path, "audio temporal huérfano", report)
+        if path.is_file() and path.name.lower().endswith(AUDIO_SUFFIXES):
+            _move(path, used_dir / AUDIO_SUB, "audio de un ciclo ya terminado", report)
 
     for path in _children(output_dir):
-        name = path.name.lower()
         age = age_of(path)
-        if age is None or not path.is_file() or not name.endswith(".mp4"):
+        if age is None or not path.is_file() or not path.name.lower().endswith(MASTER_SUFFIX):
             continue
-        if name.endswith(MASTER_SUFFIX):
-            if age >= max_age:
-                _delete(path, f"vídeo maestro huérfano de más de {days} días", report)
-        elif output_days > 0 and age >= output_days * DAY:
-            _delete(path, f"vídeo final de más de {output_days} días", report)
+        if age >= MASTER_MIN_AGE_SECONDS:
+            _move(path, used_dir / MASTERS_SUB, "vídeo maestro huérfano", report)
 
     for path in _children(temp_dir):
         age = age_of(path)
-        if age is not None and age >= TEMP_MAX_AGE_SECONDS:
-            _delete(path, "temporal de más de 1 día", report)
+        if age is not None and age >= TEMP_MIN_AGE_SECONDS:
+            _move(path, used_dir / TEMP_SUB, "temporal de más de 1 día", report)
 
+    return report
+
+
+def list_final_videos(output_dir) -> list:
+    """Vídeos finales (.mp4 que no son maestros) de `output_dir`, ordenados por nombre."""
+    return sorted(
+        (
+            p for p in _children(output_dir)
+            if p.is_file()
+            and p.name.lower().endswith(".mp4")
+            and not p.name.lower().endswith(MASTER_SUFFIX)
+        ),
+        key=lambda p: p.name.lower(),
+    )
+
+
+def mark_outputs_as_used(paths, output_dir, used_dir) -> MoveReport:
+    """
+    Mueve los vídeos finales indicados a used_dir/videos/ (el usuario los da por subidos). Solo acepta
+    archivos .mp4 que estén directamente en `output_dir`: cualquier otro se anota como error.
+    """
+    report = MoveReport()
+    output_dir = Path(output_dir)
+    try:
+        output_real = output_dir.resolve()
+    except OSError:
+        output_real = output_dir
+    for raw in paths:
+        path = Path(raw)
+        try:
+            inside = path.parent.resolve() == output_real
+        except OSError:
+            inside = False
+        if (
+            not inside
+            or path.is_symlink()
+            or not path.is_file()
+            or not path.name.lower().endswith(".mp4")
+        ):
+            report.errors.append(f"{path.name}: no es un vídeo de {output_dir.name}/")
+            continue
+        _move(path, Path(used_dir) / VIDEOS_SUB, "vídeo marcado como subido", report)
+    return report
+
+
+def _folder_summary(folder: Path) -> UsedSummary:
+    summary = UsedSummary()
+    for root, _dirs, files in os.walk(folder):
+        for name in files:
+            try:
+                summary.size += os.path.getsize(os.path.join(root, name))
+            except OSError:
+                continue
+            summary.files += 1
+    return summary
+
+
+def used_summary(used_dir) -> UsedSummary:
+    """Archivos y tamaño total de lo que hay en `used_dir` (0 si la carpeta no existe)."""
+    return _folder_summary(Path(used_dir))
+
+
+def used_breakdown(used_dir) -> list:
+    """Lista de (nombre para mostrar, UsedSummary) por subcarpeta de usadas, solo las que tienen algo."""
+    used_dir = Path(used_dir)
+    result = []
+    for sub, label in USED_SUBFOLDERS:
+        summary = _folder_summary(used_dir / sub)
+        if summary.files:
+            result.append((label, summary))
+    return result
+
+
+def empty_used_folder(used_dir) -> CleanupReport:
+    """
+    Borra DEFINITIVAMENTE todo lo que hay dentro de `used_dir` (la carpeta en sí se conserva). Solo
+    funciona con una carpeta llamada 'usadas', como protección frente a pasar otra ruta por error.
+    Los enlaces simbólicos se quitan sin tocar su destino.
+    """
+    used_dir = Path(used_dir)
+    if used_dir.name != USED_DIR_NAME:
+        raise ValueError(f"Solo se puede vaciar una carpeta llamada '{USED_DIR_NAME}', no '{used_dir.name}'.")
+
+    report = CleanupReport()
+    if not used_dir.is_dir():
+        return report
+
+    for root, dirs, files in os.walk(used_dir, topdown=False):
+        for name in files:
+            path = Path(root) / name
+            try:
+                size = path.lstat().st_size
+                path.unlink()
+            except OSError as e:
+                report.errors.append(f"{path.name}: {e}")
+                continue
+            report.deleted.append(path)
+            report.freed_bytes += size
+            logger.info(f"🗑️ Borrado '{path.name}' ({human_size(size)}) de {USED_DIR_NAME}/.")
+        for name in dirs:
+            path = Path(root) / name
+            try:
+                if path.is_symlink():
+                    path.unlink()
+                else:
+                    path.rmdir()
+            except OSError:
+                pass  # carpeta con algo que no se pudo borrar: ya consta en report.errors
     return report

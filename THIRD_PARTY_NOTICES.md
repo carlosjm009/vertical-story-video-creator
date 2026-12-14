@@ -1,7 +1,7 @@
 # Avisos de terceros
 
-Este proyecto se distribuye bajo la licencia GNU GPL versión 3 (ver [`LICENSE`](LICENSE)) y usa software
-de terceros, cada uno con su propia licencia. Esta lista es informativa: sale de los metadatos de cada
+Este proyecto se distribuye bajo la licencia MIT (ver [`LICENSE`](LICENSE)) y usa software de
+terceros, cada uno con su propia licencia. Esta lista es informativa: sale de los metadatos de cada
 paquete (`pip-licenses`, 22/11/2026, versiones de [`requirements.lock.txt`](requirements.lock.txt)) y
 puede contener errores. La licencia que vale es la del propio paquete.
 
@@ -27,7 +27,7 @@ permisivas), uritemplate, yarl.
 
 **MPL-2.0:** certifi, tqdm (MPL-2.0 y MIT).
 
-**LGPL-3.0:** edge-tts.
+**MIT:** edge-tts.
 
 ## Pendiente de comprobar antes de repartir un .exe
 
@@ -40,3 +40,6 @@ permisivas), uritemplate, yarl.
   libre.
 - **Servicios externos.** `edge-tts` y `yt-dlp` usan servicios de Microsoft y YouTube cuyas condiciones de
   uso son independientes de estas licencias.
+- **`av` (PyAV):** las wheels publicadas en PyPI se distribuyen bajo GPL (no BSD). Si vas a cerrar el código
+  del `.exe`, evita incluir estas wheels o reemplaza `faster-whisper`/`av` por otra forma de transcripción.
+

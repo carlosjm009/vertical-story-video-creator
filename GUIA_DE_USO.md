@@ -80,9 +80,10 @@ La carpeta es la fuente de verdad:
   vídeo y la descarga falla. Si copias tus propios vídeos a `assets/gameplay/`, no lo necesitas.
 - Conexión a Internet para `edge-tts`, las descargas de YouTube y la descarga inicial del modelo de
   Whisper.
-- Espacio libre en disco: cada historia genera vídeos de 100 a 200 MB. Los audios viejos se borran
-  solos, pero los vídeos finales no (salvo que actives `CLEANUP_OUTPUT_DAYS`,
-  [sección 9](#9-carpetas-y-archivos-de-estado)).
+- Espacio libre en disco: cada historia genera vídeos de 100 a 200 MB. Al terminar cada ciclo se
+  mueven a `assets/usadas/` los audios, los maestros huérfanos y los temporales; nada se borra solo.
+  Tú decides cuándo vaciar `usadas/` desde la GUI. Los vídeos finales de `assets/output/` no se
+  tocan salvo que los marques como subidos.
 
 ---
 
@@ -184,8 +185,7 @@ El archivo `.env` (copia de `.env.example`) controla estas opciones. Los cambios
 | `SHOW_PART_TITLE` | `true` | Pone el título de la historia encima de "Parte X/Y" (centrado, en hasta 3 líneas). Solo cuenta si `SHOW_PART_LABEL` es `true` |
 | `RENDER_PRESET` | `veryfast` | Velocidad del codificador x264, de `ultrafast` a `veryslow`. Los más lentos comprimen algo mejor pero tardan mucho más |
 | `RENDER_CRF` | `18` | Calidad del vídeo, entre 14 y 30. Más alto = archivo más pequeño y algo menos de calidad (21-23 suele bastar para el móvil) |
-| `CLEANUP_DAYS` | `14` | Días tras los que se borran audios y vídeos maestros huérfanos al terminar cada ciclo. `0` desactiva la limpieza |
-| `CLEANUP_OUTPUT_DAYS` | `0` | Días tras los que se borran también los vídeos finales de `assets/output/`. `0` = nunca (con `PUBLISH_PLATFORM=local` son tu resultado) |
+| `ARCHIVE_USED_FILES` | `true` | Si es `true` (por defecto), al terminar cada ciclo se mueven a `assets/usadas/` los audios, los maestros huérfanos y los temporales, en lugar de borrarlos. Tú decides cuándo vaciar esa carpeta desde la GUI. Los vídeos finales solo pasan a `usadas/` cuando los marcas como subidos. |
 | `SCHEDULER_HOURS` | `8` | Horas entre ejecuciones del programador |
 | `SCHEDULER_TIMEOUT_HOURS` | `3` | Tiempo máximo de una ejecución antes de detenerla |
 | `NOTIFY_WEBHOOK_URL` | (vacío) | URL de un webhook (Discord, Slack...) para recibir los avisos |
@@ -356,14 +356,13 @@ Haz una copia de seguridad antes de editar a mano los archivos JSON. `video_prog
 más conviene conservar: si lo borras, los gameplays empiezan de nuevo desde el segundo 0 y se
 repetirían tramos.
 
-**Limpieza automática.** Al terminar cada ciclo se borran los audios y los vídeos maestros huérfanos
-(de un render cancelado) de más de `CLEANUP_DAYS` días (14 por defecto; `0` desactiva toda la
-limpieza), los audios vacíos o temporales de más de 1 hora y lo de `assets/tmp/` de más de 1 día.
-Los **vídeos finales de `assets/output/` no se borran** salvo que pongas `CLEANUP_OUTPUT_DAYS` con un
-número de días: con `PUBLISH_PLATFORM=local` son tu resultado, así que actívalo solo cuando ya los
-hayas subido. Nunca se tocan las historias, `data/`, los gameplays ni `logs/`, y en el log aparece cada
-archivo borrado con el prefijo 🧹. Los gameplays agotados de `assets/used_gameplays/` y los logs no se
-borran solos: revísalos de vez en cuando.
+**Archivo de usados.** Al terminar cada ciclo se mueven a `assets/usadas/` los audios, los
+maestros huérfanos de más de 1 día y los temporales de `assets/tmp/` de más de 1 día. No se
+borra nada automáticamente: tú decides cuándo vaciar `usadas/` desde la pestaña Archivos de la
+GUI. Los vídeos finales de `assets/output/` solo pasan a `usadas/videos/` cuando los marcas
+como subidos. Nunca se tocan las historias, `data/`, los gameplays ni `logs/`, y en el log
+aparece cada archivo movido con el prefijo 📦. Los gameplays agotados de
+`assets/used_gameplays/` y los logs no se mueven solos: revísalos de vez en cuando.
 
 ---
 
@@ -417,5 +416,31 @@ borran solos: revísalos de vez en cuando.
 Los registros más recientes están en `logs/`. La interfaz muestra la salida de la ejecución actual;
 `data/run_status.json` conserva el último estado.
 
-Este programa se distribuye bajo la licencia GNU GPL versión 3 ([LICENSE](LICENSE)); las licencias del
-software de terceros que usa están en [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Este programa se distribuye bajo la licencia MIT ([LICENSE](LICENSE)); las licencias del software de
+terceros que usa están en [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## 11. Licencia y comercialización
+
+### Licencia actual del código: MIT
+
+El código de esta aplicación se distribuye bajo la **licencia MIT**, que es permisiva: te permite usar,
+modificar, vender y distribuir el programa sin tener que publicar tu propio código fuente.
+
+### Qué tienes que tener en cuenta si quieres vender la app
+
+- **Código tuyo:** bajo MIT, puedes venderlo como software cerrado (`.exe` sin código fuente).
+- **PyAV (`av`) y FFmpeg:** no los incluyas dentro de tu instalador cerrado. Las wheels de PyPI de PyAV
+  son **GPL** y FFmpeg es GPL/LGPL. La app solo llama a FFmpeg como programa externo; que el usuario lo
+  instale por su cuenta y lo ponga en el `PATH`.
+- **edge-tts:** usa el servicio de voz de Microsoft. Si vendes la app, informa a tus clientes de que el
+  audio se envía a los servidores de Microsoft para generar la voz.
+- **YouTube API:** si activas `PUBLISH_PLATFORM=youtube`, estás sujeto a las condiciones de Google y a su
+  política de datos.
+- **Marcas:** antes de publicar bajo un nombre comercial, verifica que "Vertical Story Video Creator" no
+  infrinja ninguna marca registrada.
+- **Contrato:** considera añadir un EULA (términos de uso) y una política de privacidad para tus clientes.
+
+### Resumen de licencias de terceros
+
+La mayoría de las dependencias de Python son MIT, BSD, Apache 2.0 o Unlicense (uso comercial permitido).
+El detalle completo está en [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

@@ -76,8 +76,8 @@
   Windows (por ejemplo `run_scheduler.py --once`). La tarea de Windows sigue llamándose `RedditVideoBot` y la
   carpeta local `reddit_video_bot`; no hace falta cambiarlas.
 
-**Sigue pendiente de ciclos anteriores:** ver el `🧹` de la limpieza en el log de un ciclo real y decidir
-`CLEANUP_OUTPUT_DAYS` (P6); probar
+**Sigue pendiente de ciclos anteriores:** ver el `📦` (movido a `usadas/`) en el log de un ciclo real;
+probar
 `probar_etiqueta_partes.py` con Impact y tu ffmpeg (P7); medir `RENDER_CRF=22` y valorar P3c; decidir cuándo hacer
 público el repo nuevo (y borrar o dejar privado el antiguo).
 
@@ -389,29 +389,26 @@ es lo que tarda: unos 10–14 minutos para algo más de un minuto de vídeo.
   Documentado en la guía; hay que tenerlo en cuenta antes de planificar publicaciones públicas.
 - **Esfuerzo:** 1–2 horas para lo configurable. La cuota es un trámite con Google.
 
-### P6. Limpieza automática de archivos — implementada (18/11), falta probarla en Windows
+### P6. Limpieza automática de archivos — implementada (18/11)
 
 - **Por qué:** `assets/audio/`, `assets/output/` y los masters huérfanos crecen sin parar (ver el
   problema 2 de la sección 1). Un `_master.mp4` a medias se queda si se cancela un render.
-- **Cómo:** `modules/cleanup.py` que, al terminar cada ciclo, borra audios de más de N días, masters
-  huérfanos y, opcionalmente, vídeos ya publicados con éxito de más de N días. `CLEANUP_DAYS=14` en el
-  `.env`; `0` desactiva la limpieza. Registrar lo borrado y nunca tocar historias ni `data/`.
+- **Cómo:** `modules/cleanup.py` que, al terminar cada ciclo, MUEVE (no borra) a `assets/usadas/`
+  los audios, los maestros huérfanos de más de 1 día y los temporales de `assets/tmp/` de más de 1 día.
+  `ARCHIVE_USED_FILES=true` en `.env` (por defecto). La GUI avisa de cuánto ocupa `usadas/` al abrir
+  y al terminar cada ciclo, y desde la pestaña Archivos se puede vaciar `usadas/` o marcar vídeos
+  finales como subidos (se mueven a `usadas/videos/`). Nada se borra sin que lo confirmes tú.
+  Registrar lo movido y nunca tocar historias ni `data/`.
 - **Ejemplo real (12/11):** un ciclo cancelado dejó un MP3 de 0 B en `assets/audio/` (la cancelación llegó mientras se generaba
   la voz). El 15/11 había 5 MP3 (7,6 MB), varios de ciclos cancelados: cada ciclo genera un audio nuevo
-  con fecha y hora y no reutiliza el anterior. La
-  limpieza debe contemplar también audios de ciclos cancelados o fallidos.
-- **Estado (18/11): implementada.** `modules/cleanup.py` (`cleanup_old_files`) se llama desde `main.py`
-  al terminar cada ciclo, con el candado tomado; un fallo solo se registra. Ajustes `CLEANUP_DAYS`
-  (por defecto 14; 0 = desactivada) y `CLEANUP_OUTPUT_DAYS` (por defecto 0 = no borra vídeos
-  finales). Borra audios y maestros huérfanos de más de `CLEANUP_DAYS` días, los audios vacíos y los
-  `temp_audio*` huérfanos a partir de 1 hora, y todo `assets/tmp/` de más de 1 día; no toca historias,
-  `data/`, gameplays ni logs. 20 tests en `tests/test_cleanup.py` y 4 nuevos en `test_config.py`: los
-  85 tests de `test_text_utils`, `test_splitting`, `test_config` y `test_cleanup` pasan en el entorno
-  de Claude (18/11), y la suite completa (136 tests) pasó también en tu Windows (18/11).
-  **Pendiente:** ver el `🧹` en el log tras un ciclo real
-  y decidir `CLEANUP_OUTPUT_DAYS` (los vídeos finales son lo que más ocupa: actívalo cuando ya los
-  hayas subido). Posible ampliación: `assets/used_gameplays/` (gameplays agotados de cientos de MB).
-- **Hecho cuando:** tras varios ciclos, `assets/` deja de crecer indefinidamente.
+  con fecha y hora y no reutiliza el anterior. El archivo de usados contempla audios de ciclos cancelados
+  o fallidos.
+- **Estado (18/11): implementada.** `modules/cleanup.py` (`archive_used_files`, `mark_outputs_as_used`,
+  `empty_used_folder`) se llama desde `main.py` al terminar cada ciclo, con el candado tomado; un fallo
+  solo se registra. `ARCHIVE_USED_FILES` por defecto `true`. Tests en `tests/test_cleanup.py` y
+  `test_config.py`; la suite completa (144 tests) pasa en Windows.
+  **Hecho cuando:** tras varios ciclos, `assets/` deja de crecer indefinidamente y `usadas/` solo se vacía
+  cuando tú lo decides desde la GUI.
 
 ### P7. Pequeños arreglos y tests — hecho
 
@@ -631,7 +628,14 @@ el nombre nuevo ya están documentados (22/11).
    (`vertical-story-video-creator`); creado y subido el 22/11 (commit `6d2a399`); documentación renombrada; falta hacerlo público (y borrar o dejar privado el repo antiguo).
 3. P3a/P3b: implementados el 15/11 y con una primera medición el 16/11 (ver sección 1); queda ver tamaño y calidad (medir
    con `RENDER_PRESET`/`RENDER_CRF`); si sigue lento, P3c.
-4. ~~P6 limpieza automática~~ — implementada y con tests en verde en Windows (18/11); falta ver un ciclo real y decidir
-   `CLEANUP_OUTPUT_DAYS`.
+4. ~~P6 limpieza automática~~ — implementada y con tests en verde en Windows (18/11); se mueve a `usadas/`
+   en lugar de borrar, con aviso en la GUI y botón para vaciar/marcar como subido.
 5. Fase A del .exe (preparar el código), después B–D.
 6. P5 (YouTube) cuando decidas publicar fuera de local.
+7. Comercialización / licencia:
+   - Cambiar LICENSE de GNU GPL-3.0 a MIT (hecho) para poder vender código cerrado.
+   - Actualizar gui.py ("Acerca de") y GUIA_DE_USO.md (referencia a MIT).
+   - Crear THIRD_PARTY_NOTICES.md con licencias de terceros (hecho).
+   - No incluir ffmpeg.exe ni las wheels GPL de PyAV (av) en el instalador/.exe cerrado.
+   - Añadir EULA / términos de servicio y política de privacidad (edge-tts envía voz a Microsoft; YouTube API usa datos de Google).
+   - Verificar marca/nombre "Vertical Story Video Creator" antes de publicar.
