@@ -25,11 +25,6 @@ for _stream in (sys.stdout, sys.stderr):
     except Exception:
         pass
 
-# Parche de compatibilidad para versiones antiguas de MoviePy con Pillow nuevo
-import PIL.Image
-if not hasattr(PIL.Image, "ANTIALIAS"):
-    PIL.Image.ANTIALIAS = PIL.Image.LANCZOS
-
 from config import (
     ARCHIVE_USED_FILES,
     AUDIO_DIR,

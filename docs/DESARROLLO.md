@@ -87,7 +87,6 @@ vertical-story-video-creator/
 | `edge-tts` | MIT | ✅ Sí | Usa servicio de voz de Microsoft (datos salen del PC) |
 | `faster-whisper` | MIT | ✅ Sí | Descarga modelos de Whisper la primera vez |
 | `yt-dlp` | Unlicense | ✅ Sí | Para YouTube; puede requerir Deno |
-| `ffmpeg-python` | MIT | ✅ Sí | Solo llama a ffmpeg externo |
 | `python-dotenv` | BSD | ✅ Sí | — |
 | `google-api-python-client` | Apache 2.0 | ✅ Sí | Solo para YouTube |
 | `google-auth-oauthlib` | Apache 2.0 | ✅ Sí | Solo para YouTube |

@@ -61,7 +61,6 @@ DOWNLOAD_ARCHIVE_FILE = DATA_DIR / "downloaded_archive.txt"
 
 # YouTube
 YOUTUBE_CLIENT_SECRETS_FILE = DATA_DIR / "client_secrets.json"
-CLIENT_SECRETS_FILE = YOUTUBE_CLIENT_SECRETS_FILE  # Alias por compatibilidad
 YOUTUBE_TOKEN_FILE = DATA_DIR / "youtube_token.json"
 
 # Crea las carpetas necesarias si no existen
