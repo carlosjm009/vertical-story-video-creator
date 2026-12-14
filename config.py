@@ -8,12 +8,28 @@ import os
 import re
 from pathlib import Path
 
-from dotenv import load_dotenv
-
-load_dotenv()  # Carga las variables del archivo .env (en la raíz del proyecto)
-
+from dotenv import dotenv_values, load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent
+ENV_FILE = BASE_DIR / ".env"
+_EXTERNAL_ENV_KEYS = frozenset(os.environ)
+
+load_dotenv(ENV_FILE)  # Carga las variables del archivo .env (en la raíz del proyecto)
+
+_DOTENV_KEYS = frozenset(
+    key
+    for key, value in dotenv_values(ENV_FILE).items()
+    if value is not None and key not in _EXTERNAL_ENV_KEYS
+)
+
+
+def subprocess_environment() -> dict[str, str]:
+    """Prepara un entorno hijo para que lea el .env actual sin heredar valores obsoletos."""
+    env = os.environ.copy()
+    for key in _DOTENV_KEYS:
+        env.pop(key, None)
+    return env
+
 
 # --- Rutas del proyecto (todas absolutas, no dependen del directorio de trabajo) ---
 ASSETS_DIR = BASE_DIR / "assets"
@@ -198,7 +214,7 @@ def save_env_config(updates: dict) -> None:
     'updates' es un dict {CLAVE: valor}.
     Si el valor es None, elimina la clave del .env.
     """
-    env_path = BASE_DIR / ".env"
+    env_path = ENV_FILE
     lines = []
     if env_path.exists():
         lines = env_path.read_text(encoding="utf-8").splitlines()
@@ -225,4 +241,3 @@ def save_env_config(updates: dict) -> None:
             new_lines.append(f"{key}={_format_env_value(val)}")
 
     env_path.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
-    load_dotenv(override=True)  # Recargar variables

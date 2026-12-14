@@ -29,6 +29,7 @@ from config import (
     PUBLISH_PLATFORM,
     STATUS_FILE,
     STORIES_DIR,
+    subprocess_environment,
     TTS_PITCH,
     TTS_RATE,
     TTS_VOICE,
@@ -446,7 +447,11 @@ class RedditBotGUI:
         if not python_exe.exists():
             python_exe = sys.executable
 
-        env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"}
+        env = {
+            **subprocess_environment(),
+            "PYTHONIOENCODING": "utf-8",
+            "PYTHONUNBUFFERED": "1",
+        }
 
         try:
             self.process = subprocess.Popen(

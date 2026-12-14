@@ -67,7 +67,14 @@ if __name__ == "__main__":  # al importarlo (por ejemplo desde los tests) no se 
     _relaunch_with_project_python()
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from config import DATA_DIR, LOG_DIR, PIPELINE_LOCK_FILE, STATUS_FILE, STORIES_DIR  # noqa: E402  (carga también el .env)
+from config import (  # noqa: E402  (carga también el .env)
+    DATA_DIR,
+    LOG_DIR,
+    PIPELINE_LOCK_FILE,
+    STATUS_FILE,
+    STORIES_DIR,
+    subprocess_environment,
+)
 from modules.notifier import notify  # noqa: E402
 from modules.pipeline_lock import EXIT_BUSY, describe_holder, is_busy  # noqa: E402
 
@@ -232,7 +239,12 @@ def run_bot() -> tuple[str, str]:
         if os.name == "nt":
             popen_kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
 
-    proc = subprocess.Popen([python, str(PROJECT_ROOT / "main.py")], cwd=PROJECT_ROOT, **popen_kwargs)
+    proc = subprocess.Popen(
+        [python, str(PROJECT_ROOT / "main.py")],
+        cwd=PROJECT_ROOT,
+        env=subprocess_environment(),
+        **popen_kwargs,
+    )
     deadline = time.monotonic() + TIMEOUT_HOURS * 3600
 
     try:

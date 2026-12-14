@@ -116,6 +116,20 @@ class ValidateBackendSettingsTests(unittest.TestCase):
 
 
 class EnvHelpersTests(unittest.TestCase):
+    def test_subprocess_environment_drops_dotenv_values_but_keeps_system_values(self):
+        with mock.patch.dict(
+            os.environ,
+            {
+                "UT_DOTENV_VALUE": "obsoleto",
+                "UT_SYSTEM_VALUE": "del sistema",
+            },
+        ), mock.patch.object(config, "_DOTENV_KEYS", {"UT_DOTENV_VALUE"}):
+            child_env = config.subprocess_environment()
+            self.assertEqual(os.environ["UT_DOTENV_VALUE"], "obsoleto")
+
+        self.assertNotIn("UT_DOTENV_VALUE", child_env)
+        self.assertEqual(child_env["UT_SYSTEM_VALUE"], "del sistema")
+
     def test_env_int_reads_integers_and_falls_back_to_the_default(self):
         with mock.patch.dict(os.environ, {"UT_ENV_INT": " 12 "}):
             self.assertEqual(config._env_int("UT_ENV_INT", 5), 12)
@@ -153,19 +167,18 @@ class SaveEnvConfigTests(unittest.TestCase):
             env_file = Path(tmp) / ".env"
             env_file.write_text("A=1\n# comentario\nB=2\n", encoding="utf-8")
 
-            with mock.patch.object(config, "BASE_DIR", Path(tmp)), \
-                    mock.patch.object(config, "load_dotenv"):  # no recargar el .env real
+            with mock.patch.object(config, "ENV_FILE", env_file):
                 config.save_env_config({"A": "9", "B": None, "C": "x y"})
 
             self.assertEqual(env_file.read_text(encoding="utf-8"), "A=9\n# comentario\nC=x y\n")
 
     def test_creates_the_file_when_it_does_not_exist(self):
         with tempfile.TemporaryDirectory() as tmp:
-            with mock.patch.object(config, "BASE_DIR", Path(tmp)), \
-                    mock.patch.object(config, "load_dotenv"):
+            env_file = Path(tmp) / ".env"
+            with mock.patch.object(config, "ENV_FILE", env_file):
                 config.save_env_config({"TTS_RATE": "+10%"})
 
-            self.assertEqual((Path(tmp) / ".env").read_text(encoding="utf-8"), "TTS_RATE=+10%\n")
+            self.assertEqual(env_file.read_text(encoding="utf-8"), "TTS_RATE=+10%\n")
 
 
 if __name__ == "__main__":
