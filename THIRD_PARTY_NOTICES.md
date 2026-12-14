@@ -19,7 +19,8 @@ numpy, oauthlib, onnxruntime, openai-whisper, pillow, proglog, protobuf, pyasn1,
 pycparser, pyparsing, python-dotenv, requests-oauthlib, sympy, tabulate, tiktoken, truststore,
 typing_extensions, urllib3, yt-dlp (Unlicense).
 
-**BSD-3-Clause:** `av` (PyAV 15.1.0; licencia verificada en el archivo `LICENSE.txt` de la instalación).
+**BSD-3-Clause, con bibliotecas GPL incluidas:** `av` (PyAV 15.1.0). El código de PyAV es BSD-3-Clause,
+pero la wheel instalada incluye en `av.libs` bibliotecas como libx264 y libx265 (GPL).
 
 **Apache-2.0 (o doble licencia con Apache-2.0):** aiohttp, aiosignal, cryptography, flatbuffers,
 frozenlist, google-api-core, google-api-python-client, google-auth, google-auth-httplib2,
@@ -36,6 +37,8 @@ permisivas), uritemplate, yarl.
 - **FFmpeg.** `imageio-ffmpeg` incluye un ejecutable de ffmpeg cuya licencia no es la del paquete
   (BSD) sino la de la compilación concreta (las que llevan x264 son GPL). Hay que comprobarla, incluir su
   aviso y ofrecer el enlace a su código fuente.
+- **`av` (PyAV).** `faster-whisper` depende de él. No redistribuir su wheel actual dentro de un
+  ejecutable cerrado sin resolver antes la licencia de libx264 y libx265.
 - **Modelos de Whisper.** Los pesos descargados por `faster-whisper` tienen su propia licencia: revisarla
   al decidir si se incluyen en el paquete.
 - **Fuente de las etiquetas.** Impact (de Windows) no se puede redistribuir; hay que incluir una fuente

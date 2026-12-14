@@ -1,7 +1,7 @@
 # Hoja de ruta — Vertical Story Video Creator
 
 > Documento vivo. Marca `[x]` cuando algo esté hecho. Las estimaciones de tiempo son
-> orientativas, no compromisos. Última revisión: 2026-11-22.
+> orientativas, no compromisos. Última revisión: 2026-12-14.
 
 Índice: [1. Estado actual](#1-estado-actual) · [2. Siguiente paso](#2-siguiente-paso) ·
 [3. Pasos priorizados](#3-pasos-priorizados) · [4. Ideas pendientes](#4-ideas-pendientes-backlog) ·
@@ -129,8 +129,8 @@ público el repo nuevo (y borrar o dejar privado el antiguo).
 - [x] **Arreglo:** `pip install --only-binary=:all: "av<16"` (queda `av 15.1.0`). Comprobado con un audio
   real: 25 segmentos transcritos sin errores. `av<16` añadido a `requirements.txt` con un comentario.
 - [x] **Lock regenerado (15/11):** `requirements.lock.txt` incluye `av==15.1.0` y `faster-whisper`;
-  `openai-whisper` aparece una vez como alternativa. **Pendiente:** revisar las carpetas `~v` y
-  `~v.libs` de `.venv\Lib\site-packages\` antes de decidir si se eliminan.
+  `openai-whisper` aparece una vez como alternativa. Las carpetas sobrantes `~v` y
+  `~v.libs` de `.venv\Lib\site-packages\` se eliminaron el 14/12.
 - [x] **Hecho (22/11):** el traceback completo se registra cuando un transcriptor falla
   (`exc_info=True` en `modules/transcriber.py`); sin él, este fallo costó varias pruebas diagnosticarlo.
 
@@ -638,6 +638,7 @@ nombre nuevo ya están documentados.
    - [x] La licencia del proyecto es MIT; sustituyó la decisión inicial GPL-3.0.
    - [x] `gui.py` ("Acerca de"), la guía y `THIRD_PARTY_NOTICES.md` reflejan la licencia vigente.
    - Comprobar la licencia de `ffmpeg.exe` y de las bibliotecas FFmpeg antes de incluirlas en el instalador/.exe.
-   - Incluir el aviso BSD-3-Clause de PyAV (`av`) si se redistribuye.
+   - Resolver PyAV (`av`) antes de un `.exe` cerrado: su código es BSD-3-Clause, pero la wheel incluye libx264
+     y libx265 (GPL) y `faster-whisper` depende de ella.
    - Añadir EULA / términos de servicio y política de privacidad (edge-tts envía voz a Microsoft; YouTube API usa datos de Google).
    - Verificar marca/nombre "Vertical Story Video Creator" antes de publicar.

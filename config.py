@@ -19,7 +19,9 @@ load_dotenv(ENV_FILE)  # Carga las variables del archivo .env (en la raíz del p
 _DOTENV_KEYS = frozenset(
     key
     for key, value in dotenv_values(ENV_FILE).items()
-    if value is not None and key not in _EXTERNAL_ENV_KEYS
+    # Si la variable ya existía pero con el mismo valor que en el .env (p. ej. la terminal de
+    # VS Code con python.terminal.useEnvFile), también se considera que viene del .env.
+    if value is not None and (key not in _EXTERNAL_ENV_KEYS or os.environ.get(key) == value)
 )
 
 

@@ -53,7 +53,7 @@ vertical-story-video-creator/
 │   ├── video_editor.py           # Fondo con memoria, montaje, subtítulos y troceado con ffmpeg
 │   ├── publisher.py              # Publicación local o en YouTube
 │   ├── pipeline_lock.py          # Bloqueo entre procesos para una sola ejecución de vídeo
-│   ├── cleanup.py                # Limpieza de archivos viejos de assets/ (lógica por carpetas)
+│   ├── cleanup.py                # Archivo de lo usado en assets/usadas/ (lógica por carpetas)
 │   └── notifier.py               # Avisos: notificación de Windows y webhook
 ├── tests/                        # Tests unitarios (unittest)
 ├── assets/                       # Audio, gameplays y vídeos finales (no se versiona)
@@ -92,9 +92,9 @@ vertical-story-video-creator/
 | `google-auth-oauthlib` | Apache 2.0 | ✅ Sí | Solo para YouTube |
 | `google-auth-httplib2` | Apache 2.0 | ✅ Sí | Solo para YouTube |
 | `tkinter` (estándar) | PSF | ✅ Sí | Interfaz gráfica |
-| `av` (PyAV) | BSD-3-Clause | ✅ Sí | La licencia de `av 15.1.0` se verificó en la instalación actual |
+| `av` (PyAV) | BSD-3-Clause; la wheel incluye libx264 y libx265 (GPL) | ⚠️ Riesgo | No incluir la wheel actual en un instalador cerrado sin resolverlo |
 
-**FFmpeg (ejecutable externo):** GPL/LGPL. La app solo lo llama como proceso externo; no lo distribuyas dentro del instalador/.exe para no heredar su licencia.
+**FFmpeg:** GPL/LGPL según la compilación. La app exige `ffmpeg` en el `PATH`, y MoviePy y el troceado usan el que trae `imageio-ffmpeg`: revisa su licencia antes de meterlo en un instalador/.exe.
 
 **Convención:** la lógica que se puede probar sin ffmpeg, Whisper ni red vive en módulos "puros"
 (`text_utils.py`, `splitting.py`) y tiene tests.

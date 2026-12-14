@@ -170,7 +170,9 @@ Usa únicamente vídeos que tengas derecho a utilizar.
 ## 5. Configuración
 
 El archivo `.env` (copia de `.env.example`) controla estas opciones. Los cambios se aplican en la
-**siguiente** ejecución, no en una que esté en curso.
+**siguiente** ejecución, no en una que esté en curso. La excepción son `SCHEDULER_HOURS`,
+`SCHEDULER_TIMEOUT_HOURS` y `NOTIFY_WEBHOOK_URL`: un programador abierto los lee al arrancar, así que
+hay que reiniciarlo.
 
 | Variable | Por defecto | Qué hace |
 |---|---|---|
@@ -215,7 +217,8 @@ La interfaz tiene cuatro pestañas:
 - **Configuración**: guarda la voz, la plataforma y la plantilla del título.
 - **Ejecución**: inicia el pipeline, muestra los registros y la barra de progreso, y permite
   cancelarlo (se detiene también FFmpeg).
-- **Archivos**: abre las carpetas principales del proyecto.
+- **Archivos**: abre las carpetas principales del proyecto, muestra cuánto ocupa `usadas/`, permite
+  vaciarla y marcar uno o varios vídeos finales como subidos.
 
 La interfaz **no** inicia el programador. Si ya hay un vídeo en proceso (desde otra ventana, la
 terminal o el programador), muestra un aviso y no inicia un segundo; tendrás que esperar a que termine.
@@ -338,7 +341,8 @@ Qué esperar:
 | `assets/gameplay/` | Vídeos de fondo disponibles |
 | `assets/used_gameplays/` | Vídeos de fondo agotados |
 | `assets/output/` | Vídeos finales |
-| `assets/tmp/` | Temporales (etiquetas de las partes, vídeos de prueba); se limpian solos |
+| `assets/tmp/` | Temporales (etiquetas de las partes, vídeos de prueba); tras 1 día se mueven a `usadas/` |
+| `assets/usadas/` | Archivos ya usados, hasta que vacíes la carpeta |
 | `data/stories/` | Historias pendientes |
 | `data/stories/usadas/` | Historias procesadas |
 | `data/channels.txt` | Canales de YouTube de los que bajar gameplays |
@@ -430,9 +434,9 @@ modificar, vender y distribuir el programa sin tener que publicar tu propio cód
 ### Qué tienes que tener en cuenta si quieres vender la app
 
 - **Código tuyo:** bajo MIT, puedes venderlo como software cerrado (`.exe` sin código fuente).
-- **PyAV (`av`) y FFmpeg:** `av 15.1.0` tiene licencia BSD-3-Clause. Si incluyes una wheel, comprueba
-  también las licencias de las bibliotecas FFmpeg que pueda contener. FFmpeg es GPL/LGPL según la
-  compilación; la app puede usarlo como programa externo instalado por el usuario en el `PATH`.
+- **PyAV (`av`) y FFmpeg:** el código de `av 15.1.0` es BSD-3-Clause, pero su wheel incluye libx264 y
+  libx265, que son GPL. No la metas en un instalador cerrado sin resolverlo (`faster-whisper` depende de
+  ella). FFmpeg es GPL/LGPL según la compilación, incluida la que trae `imageio-ffmpeg` y usa MoviePy.
 - **edge-tts:** usa el servicio de voz de Microsoft. Si vendes la app, informa a tus clientes de que el
   audio se envía a los servidores de Microsoft para generar la voz.
 - **YouTube API:** si activas `PUBLISH_PLATFORM=youtube`, estás sujeto a las condiciones de Google y a su

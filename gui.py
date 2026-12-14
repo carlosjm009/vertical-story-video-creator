@@ -784,6 +784,9 @@ class RedditBotGUI:
 
     def _refresh_final_videos(self):
         """Lista los .mp4 finales de output/ (no maestros) para marcar como subidos."""
+        # Con la lista desactivada, Tk ignora delete() e insert(): hay que activarla antes de vaciarla
+        # para que no quede el aviso de "no hay vídeos" desplazando los índices.
+        self.videos_listbox.config(state="normal")
         self.videos_listbox.delete(0, tk.END)
         try:
             videos = list_final_videos(OUTPUT_DIR)
