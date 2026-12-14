@@ -19,7 +19,10 @@ subtítulos palabra por palabra.
   con avisos si algo falla o se acaban las historias.
 - Publicación local (por defecto) o subida a YouTube.
 - Al terminar cada ciclo, archiva audios, maestros huérfanos y temporales en `assets/usadas/`; no borra
-  nada automáticamente. Los vídeos finales solo se mueven cuando los marcas como subidos.
+  nada automáticamente. La pestaña **Archivos** muestra el espacio usado, permite abrir esa carpeta y
+  marcar varios vídeos finales como subidos; estos se mueven a `assets/usadas/videos/`.
+- Si la GUI o el programador siguen abiertos, cada ciclo nuevo vuelve a leer el `.env` actual. Las
+  variables del sistema que no proceden del archivo conservan prioridad.
 
 ## Estado
 

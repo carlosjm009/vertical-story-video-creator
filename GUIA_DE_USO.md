@@ -174,6 +174,13 @@ El archivo `.env` (copia de `.env.example`) controla estas opciones. Los cambios
 `SCHEDULER_TIMEOUT_HOURS` y `NOTIFY_WEBHOOK_URL`: un programador abierto los lee al arrancar, así que
 hay que reiniciarlo.
 
+La GUI y el programador inician cada ciclo de `main.py` en un proceso nuevo. Antes de iniciarlo,
+retiran del entorno heredado las variables que procedían del `.env`; así el proceso nuevo vuelve a
+leer el archivo actual y también respeta las variables que hayas borrado o comentado. Las variables
+definidas fuera del `.env` (por ejemplo, en Windows) se conservan y mantienen prioridad. Por tanto,
+puedes editar el `.env` con la GUI o el programador abiertos y los cambios de configuración del
+pipeline se aplicarán en el siguiente ciclo.
+
 | Variable | Por defecto | Qué hace |
 |---|---|---|
 | `PUBLISH_PLATFORM` | `local` | `local` deja el vídeo en `assets/output/`; `youtube` lo sube ([sección 8](#8-publicar-en-youtube)) |
@@ -217,8 +224,11 @@ La interfaz tiene cuatro pestañas:
 - **Configuración**: guarda la voz, la plataforma y la plantilla del título.
 - **Ejecución**: inicia el pipeline, muestra los registros y la barra de progreso, y permite
   cancelarlo (se detiene también FFmpeg).
-- **Archivos**: abre las carpetas principales del proyecto, muestra cuánto ocupa `usadas/`, permite
-  vaciarla y marcar uno o varios vídeos finales como subidos.
+- **Archivos**: muestra cuánto ocupa `assets/usadas/`, permite abrir esa carpeta, vaciarla con
+  confirmación y seleccionar varios vídeos finales para marcarlos como subidos. Al hacerlo, se mueven
+  a `assets/usadas/videos/`. El resumen y la lista de vídeos se actualizan al terminar cada ciclo y
+  después de mover archivos. La pestaña tiene desplazamiento vertical; la ventana abre en 900×650 y
+  su tamaño mínimo es 800×550.
 
 La interfaz **no** inicia el programador. Si ya hay un vídeo en proceso (desde otra ventana, la
 terminal o el programador), muestra un aviso y no inicia un segundo; tendrás que esperar a que termine.
@@ -343,6 +353,7 @@ Qué esperar:
 | `assets/output/` | Vídeos finales |
 | `assets/tmp/` | Temporales (etiquetas de las partes, vídeos de prueba); tras 1 día se mueven a `usadas/` |
 | `assets/usadas/` | Archivos ya usados, hasta que vacíes la carpeta |
+| `assets/usadas/videos/` | Vídeos finales que marcaste como subidos en la pestaña Archivos |
 | `data/stories/` | Historias pendientes |
 | `data/stories/usadas/` | Historias procesadas |
 | `data/channels.txt` | Canales de YouTube de los que bajar gameplays |

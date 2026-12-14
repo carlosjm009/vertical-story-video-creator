@@ -25,6 +25,16 @@ huérfanos de más de 1 día y lo de `assets/tmp/` de más de 1 día. No borra n
 cuándo vaciar `usadas/` desde la GUI. Los vídeos finales solo pasan a `usadas/` al marcarlos como
 subidos. Un fallo aquí solo se registra y no cambia el código de salida.
 
+## Configuración en procesos hijos
+
+La GUI y `run_scheduler.py` cargan `config.py` al arrancar, pero cada ciclo ejecuta `main.py` en un
+subproceso. `config.subprocess_environment()` quita del entorno heredado las claves que se
+atribuyeron al `.env`; así el subproceso vuelve a cargar el archivo vigente, aunque una clave se haya
+borrado o comentado desde que se abrió la GUI o el programador. Las variables externas al archivo se
+conservan y mantienen prioridad. Las opciones que necesita el propio programador
+(`SCHEDULER_HOURS`, `SCHEDULER_TIMEOUT_HOURS` y `NOTIFY_WEBHOOK_URL`) se leen al iniciar ese proceso y
+requieren reiniciarlo para actualizarse.
+
 ## Estructura del repositorio
 
 ```
@@ -65,7 +75,7 @@ vertical-story-video-creator/
 
 | Módulo | Responsabilidad | Dependencias pesadas |
 |---|---|---|
-| `config.py` | Rutas absolutas, variables del `.env`, validaciones, `save_env_config` | `python-dotenv` |
+| `config.py` | Rutas absolutas, variables del `.env`, validaciones, `save_env_config`, entorno limpio para subprocesos | `python-dotenv` |
 | `story_loader.py` | Elegir la siguiente historia, archivarla y registrar su uso | no |
 | `text_utils.py` | `split_title_and_body`, `clean_text_for_tts`, `title_from_filename` | no |
 | `tts.py` | Audio con `edge-tts` (3 intentos) y limpieza del texto | `edge-tts` |
@@ -131,10 +141,16 @@ y `scheduler_state.json` son atómicas (archivo temporal + `os.replace`).
 - **No se borra nada automáticamente.** Al terminar cada ciclo se mueve a `assets/usadas/` lo que
   ya no hace falta (audios, maestros huérfanos de más de 1 día y temporales de más de 1 día);
   los vídeos finales solo pasan a `usadas/` cuando el usuario los marca como subidos. La GUI
-  avisa de cuánto ocupa `usadas/` al abrir y al terminar cada ciclo, y desde la pestaña Archivos
-  se puede vaciar o marcar vídeos como subidos. Los vídeos finales no se tocan salvo que tú lo
-  pidas. La lógica vive en `modules/cleanup.py` y se llama desde `main.py` con el candado tomado.
-- **Configuración en `.env`.** La interfaz solo edita una parte; el resto, a mano.
+  muestra cuánto ocupa `usadas/`, permite abrirla y vaciarla con confirmación, y deja seleccionar
+  varios vídeos finales para moverlos a `usadas/videos/`. Al terminar el pipeline actualiza el
+  resumen y la lista. La pestaña Archivos usa desplazamiento vertical; la ventana principal abre en
+  900×650 y tiene un mínimo de 800×550. La lógica de archivo vive en `modules/cleanup.py` y se llama
+  desde `main.py` con el candado tomado.
+- **Configuración en `.env`.** La interfaz solo edita una parte; el resto, a mano. Cada proceso hijo
+  elimina del entorno heredado las variables atribuidas al `.env` antes de arrancar, de forma que
+  relee el archivo actual en cada ciclo y no conserva valores borrados o comentados. Las variables
+  externas al `.env` se preservan. Las opciones de planificación que el programador necesita durante
+  su vida útil requieren reinicio.
 
 ## Algoritmo de troceado (`splitting.compute_split_ranges`)
 
@@ -178,7 +194,7 @@ Siempre con el Python del entorno virtual: `config.py` necesita `python-dotenv`.
 | `test_splitting.py` | Reparto en partes y cortes en final de frase |
 | `test_story_loader.py` | Elegir la siguiente historia, título generado, codificaciones, archivado sin sobrescribir e historial |
 | `test_scheduler.py` | `_is_due`, `_next_run_text` y `check_and_run` (con pipeline ocupado, avisos y estado simulados) |
-| `test_config.py` | `validate_backend_settings`, lectura de variables y `save_env_config` (sobre un directorio temporal) |
+| `test_config.py` | `validate_backend_settings`, lectura de variables, `save_env_config` y preparación del entorno hijo sin perder variables externas (sobre directorios/entornos temporales) |
 | `test_cleanup.py` | Qué se archiva y qué se respeta (audios, maestros, vídeos finales, temporales, enlaces simbólicos), y el vaciado confirmado de `usadas/`; sobre carpetas temporales |
 | `test_pipeline_lock.py` | Exclusión entre procesos, información del dueño y liberación automática al morir el proceso que tenía el candado |
 

@@ -12,6 +12,40 @@
 
 ## 1. Estado actual
 
+### Actualización del 14 de diciembre de 2026
+
+- [x] **Lectura actual del `.env` por ciclo.** La GUI y el programador preparan el entorno del
+  subproceso para que `main.py` lea el archivo vigente en cada ciclo, incluidas las claves borradas o
+  comentadas. Se conservan las variables externas al archivo. `tests/test_config.py` cubre este
+  comportamiento. Las opciones del propio programador siguen requiriendo reinicio.
+- [x] **Limpieza sin borrado automático documentada.** `.env.example`, la guía y esta documentación
+  describen `ARCHIVE_USED_FILES` y el movimiento a `assets/usadas/`; se quitaron las referencias
+  obsoletas a `CLEANUP_DAYS` y `CLEANUP_OUTPUT_DAYS`.
+- [x] **Pestaña Archivos actualizada.** Al terminar un ciclo refresca el resumen de `usadas/` y la
+  lista de vídeos finales; permite seleccionar varios para moverlos a `usadas/videos/` al marcarlos
+  como subidos, y abrir `assets/usadas/`. El contenido tiene desplazamiento vertical; la ventana abre
+  en 900×650 y su mínimo configurado es 800×550.
+- [x] **Licencia y dependencias.** MIT es la licencia vigente y sustituyó a la decisión histórica de
+  GPL-3.0. `THIRD_PARTY_NOTICES.md` distingue la licencia BSD-3-Clause del código de PyAV 15.1.0 de
+  las bibliotecas GPL incluidas en la wheel instalada. Se confirmó que `ffmpeg-python` no se usa y se
+  retiró de `requirements.txt`, `requirements.lock.txt` y las tablas de licencias.
+- [x] **Limpieza de código y referencias.** Se quitó el alias no usado `CLIENT_SECRETS_FILE` (se
+  conserva `YOUTUBE_CLIENT_SECRETS_FILE`), el parche antiguo de `PIL.Image.ANTIALIAS` y la referencia
+  obsoleta de `modules/publisher.py` a `data/README.md` (ahora remite a `GUIA_DE_USO.md`, sección 8).
+  También se corrigió el mensaje de vaciado para nombrar `usadas/`. `texto_completo` y `length` siguen
+  en `story_loader.py` porque los usan los tests.
+- [x] **Limpieza local autorizada.** Se retiraron los archivos compilados, restos `~v` del entorno
+  virtual, vídeos temporales de prueba y MP3 antiguos indicados durante la tarea. No se modificaron
+  `data/` ni los vídeos finales de `assets/output/`.
+- [x] **Pruebas automatizadas:** `compileall` correcto y `unittest discover` con 145 tests correctos
+  y 1 omitido en Windows.
+- [ ] **Revisión visual de la GUI pendiente.** No se pudo inspeccionar una ventana de aplicación en
+  esta sesión; falta comprobar la pestaña Archivos a 900×650 y al tamaño mínimo, además del título,
+  «Acerca de» y las notificaciones de Windows. La configuración de dimensiones y desplazamiento está
+  en el código, pero no se afirma que la revisión visual se haya completado.
+- [ ] **Decisión de organización pendiente:** `test_subtitles.py` y `probar_etiqueta_partes.py` siguen
+  en la raíz; se recomendó valorar moverlos a `tools/`, pero no se trasladaron.
+
 ### Hecho entre el 18 y el 22 de noviembre de 2026
 
 - [x] **P6 (limpieza automática) implementada y subida** (18/11, 16 archivos): `modules/cleanup.py`,
@@ -598,6 +632,12 @@ la sección 5 de la guía y, si afecta al diseño, `docs/DESARROLLO.md`.
 falla, con su `traceback` y el límite `av<16`) y `docs/DESARROLLO.md` (limitaciones, decisión sobre el
 registro de errores del transcriptor y cómo reescribir el historial). `README.md` y `.env.example` ya
 están al día (archivado automático, `ARCHIVE_USED_FILES`, `SHOW_PART_TITLE`, `RENDER_*`).
+
+**Actualizado el 14/12:** la guía explica la recarga del `.env` en cada ciclo y las funciones de la
+pestaña Archivos; `docs/DESARROLLO.md` describe el entorno de los subprocesos, la interfaz y sus tests;
+`README.md` resume el archivado y el marcado múltiple de vídeos; `.env.example` aclara cuándo se
+aplican los cambios. Esta hoja registra el trabajo y separa lo automatizado de la revisión visual
+pendiente.
 
 **Pendiente de documentar** (cuando existan): el .exe y su instalador (Fase C). La licencia MIT y el
 nombre nuevo ya están documentados.
